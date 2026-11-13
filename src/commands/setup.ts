@@ -25,6 +25,7 @@ export class SetupCommand extends BaseCommand {
       }
 
       const batPath = join(SYSTEM.BIN_DIR, "digest.bat");
+      const ps1Path = join(SYSTEM.BIN_DIR, "digest.ps1");
       const distFile = join(SYSTEM.ROOT_DIR, "dist", "index.js");
 
       // Ensure dist exists (since it's gitignored now)
@@ -37,17 +38,21 @@ export class SetupCommand extends BaseCommand {
           });
           await buildProc.exited;
         } catch (_e) {
-          // Ignore build errors, try to proceed or let it fail later?
-          // Better to just warn or keep going, the user might fix it later.
+          // Ignore build errors
         }
       }
 
       const entryFile = distFile;
       const batContent = `@echo off\nbun "${entryFile}" %*`;
+      const ps1Content = `& bun "${entryFile}" @args`;
+
       await Bun.write(batPath, batContent);
-      spinner.succeed(`Created shim: ${chalk.green("bin/digest.bat")}`);
-      // console.log(SYSTEM);
-      // return;
+      await Bun.write(ps1Path, ps1Content);
+
+      spinner.succeed(
+        `Created shims: ${chalk.green("bin/digest.bat")} & ${chalk.green("bin/digest.ps1")}`,
+      );
+
       spinner.start("Updating System PATH...");
       const psCommand = `
         $target = "${SYSTEM.BIN_DIR}";

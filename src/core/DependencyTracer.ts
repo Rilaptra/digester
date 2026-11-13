@@ -4,7 +4,7 @@
 /** biome-ignore-all lint/suspicious/noAssignInExpressions: <explanation: Biome> */
 /** biome-ignore-all lint/style/noNonNullAssertion: <explanation: Biome> */
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: <explanation: Biome> */
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { existsSync } from "node:fs";
 
@@ -41,7 +41,7 @@ export class DependencyTracer {
       visited.add(current);
 
       try {
-        const content = await readFile(current, "utf-8");
+        const content = await Bun.file(current).text();
         const imports = this.extractImports(content);
 
         for (const imp of imports) {

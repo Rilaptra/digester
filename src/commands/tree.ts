@@ -1,9 +1,10 @@
-import { readdir, stat } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import chalk from "chalk";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { ConfigManager } from "../managers/ConfigManager.js";
 import type { AppConfig } from "../types/index.js";
+import { resolvePath } from "../utils/filesystem.js";
 
 export class TreeCommand extends BaseCommand {
   public name = "tree";
@@ -112,8 +113,11 @@ export class TreeCommand extends BaseCommand {
   };
 
   public async execute(args: string[]): Promise<void> {
-    const targetDir = args[0] || process.cwd();
-    const config = await ConfigManager.load(process.cwd());
+    const rawTarget = args[0];
+    const targetDir = rawTarget
+      ? resolvePath(rawTarget) || rawTarget
+      : process.cwd();
+    const config = await ConfigManager.load(targetDir);
 
     let depthInput = args[1];
 
@@ -137,15 +141,12 @@ export class TreeCommand extends BaseCommand {
     const folderName = basename(targetDir);
     this.createBox(`📂 Structure of: ${folderName}`, "Tree Visualizer");
 
-    // if (maxDepth !== null) {
-    //   this.info(`🔍 Limiting depth to: ${maxDepth}`);
-    // }
-
     this.log(chalk.cyan(`📁 ${folderName}`));
 
     // Tambahin parameter 0 (current depth) di renderTree
     await this.renderTree(targetDir, "", config, 0, maxDepth);
   }
+
   private async renderTree(
     dir: string,
     prefix: string,
@@ -157,7 +158,6 @@ export class TreeCommand extends BaseCommand {
 
     try {
       // 1. Gunakan { withFileTypes: true } untuk menghindari panggil stat() manual pada setiap file
-      // Ini jauh lebih hemat syscall ke OS.
       const entries = await readdir(dir, { withFileTypes: true });
 
       const filtered = entries
@@ -186,16 +186,15 @@ export class TreeCommand extends BaseCommand {
           icon = this.folderMap[name.toLowerCase()] || "📁";
           label = chalk.bold.blue(`${name}/`);
         } else {
-          // Hanya panggil stat() jika itu FILE (untuk dapet size)
-          // Folder tidak butuh size di tree-mu
-          const s = await stat(fullPath);
+          // ⚡ NATIVE BUN: Bun.file(fullPath).size langsung tanpa syscall stat manual
+          const size = Bun.file(fullPath).size;
           const ext = extname(name).toLowerCase();
           const fileName = name.toLowerCase();
           // Cek berdasarkan nama file utuh dulu (buat Dockerfile/npmrc), baru cek extension
           const meta = this.extMap[fileName] || this.extMap[ext];
           icon = meta ? meta.icon : "📄";
           label = meta ? meta.color(name) : chalk.white(name);
-          sizeLabel = chalk.dim(` [${this.formatBytes(s.size)}]`);
+          sizeLabel = chalk.dim(` [${this.formatBytes(size)}]`);
         }
 
         const connector = isLast ? "└── " : "├── ";
@@ -203,9 +202,6 @@ export class TreeCommand extends BaseCommand {
 
         if (isDirectory) {
           const newPrefix = prefix + (isLast ? "    " : "│   ");
-
-          // Update fungsi renderTree di bagian Logic Depth Limit:
-          // Cari baris: if (maxDepth !== null && currentDepth + 1 >= maxDepth)
 
           if (maxDepth !== null && currentDepth + 1 >= maxDepth) {
             const summary = await this.getFolderSummary(fullPath, config);
@@ -274,9 +270,6 @@ export class TreeCommand extends BaseCommand {
       return current;
     }
   }
-  // --- src/commands/tree.ts ---
-
-  // Tambahkan di dalam class TreeCommand
 
   private async getFolderSummary(
     dir: string,
@@ -310,11 +303,10 @@ export class TreeCommand extends BaseCommand {
       // Sort ekstensi berdasarkan jumlah terbanyak
       const sortedExts = Object.entries(fileStats)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, limit); // Ambil top 3 ekstensi aja biar gak kepanjangan
+        .slice(0, limit);
 
       const extLabels = sortedExts.map(([ext, count]) => {
         const meta = this.extMap[ext];
-        // Kalau ekstensi tidak ada di map, pakai warna putih standar
         const coloredExt = meta ? meta.color(ext) : chalk.white(ext);
         return `${coloredExt}${chalk.dim(` x${count}`)}`;
       });

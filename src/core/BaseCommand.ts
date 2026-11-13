@@ -1,10 +1,10 @@
 import { CommandPalette, type PaletteItem } from "@rilaptra/tui";
 import Boxen from "boxen";
 import chalk from "chalk";
-import Table from "cli-table3";
 import ora, { type Ora } from "ora";
 import * as Utils from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
+import { Table } from "../utils/table.js";
 import type { CommandLoader } from "./CommandLoader.js";
 
 /**
@@ -148,10 +148,10 @@ export abstract class BaseCommand {
    * Creates a CLI Table instance configured with project defaults.
    *
    * @param {string[]} headers - Array of header strings.
-   * @returns {Table.Table} The configured table instance.
+   * @returns {Table} The configured table instance.
    * @protected
    */
-  protected createTable(headers: string[]): Table.Table {
+  protected createTable(headers: string[]): Table {
     return new Table({
       head: headers.map((h) => chalk.cyan(h)),
       style: { head: [], border: [] },

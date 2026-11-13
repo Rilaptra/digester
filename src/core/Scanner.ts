@@ -1,7 +1,7 @@
-import { readdir, stat } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { basename, extname, isAbsolute, join, relative } from "node:path";
-import { ConfigManager } from "../managers/ConfigManager.js"; // ← TAMBAH INI
-import type { AppConfig, ScanStats, TreeIgnoreMode } from "../types/index.js"; // ← Update type import
+import { ConfigManager } from "../managers/ConfigManager.js";
+import type { AppConfig, ScanStats, TreeIgnoreMode } from "../types/index.js";
 
 export class Scanner {
   /** Direktori yang SELALU disembunyikan dari AI tree, apapun modenya */
@@ -56,8 +56,9 @@ export class Scanner {
     try {
       if (mode === "gitignore") {
         const gitignorePath = join(rootDir, ".gitignore");
-        if (await Bun.file(gitignorePath).exists()) {
-          const text = await Bun.file(gitignorePath).text();
+        const gitignoreFile = Bun.file(gitignorePath);
+        if (await gitignoreFile.exists()) {
+          const text = await gitignoreFile.text();
           const patterns = text
             .split("\n")
             .map((l) => l.trim())
@@ -67,8 +68,9 @@ export class Scanner {
         }
       } else if (mode === "config") {
         const cfgPath = join(rootDir, "prompter.config.json");
-        if (await Bun.file(cfgPath).exists()) {
-          const raw = await Bun.file(cfgPath).json();
+        const cfgFile = Bun.file(cfgPath);
+        if (await cfgFile.exists()) {
+          const raw = await cfgFile.json();
           if (raw.ignoredPatterns)
             config.ignoredPatterns = new Set(raw.ignoredPatterns);
           if (raw.ignoredExts) config.ignoredExts = new Set(raw.ignoredExts);
@@ -78,7 +80,6 @@ export class Scanner {
       }
 
       // 🛡️ FIX: .git & node_modules JANGAN pernah bocor, apapun modenya.
-      // Sebelumnya slice(0,2000) di AI dimakan .git/objects → AI buta ke src/
       config.ignoredPatterns = new Set([
         ...(config.ignoredPatterns ?? []),
         ...Scanner.AI_TREE_HIDDEN_DIRS,
@@ -135,33 +136,26 @@ export class Scanner {
         continue;
       }
 
-      let fileInfo;
-      try {
-        fileInfo = await stat(fullPath);
-      } catch {
-        skippedCount++;
-        continue;
-      }
-      if (!fileInfo.isFile()) {
+      const bunFile = Bun.file(fullPath);
+      if (!(await bunFile.exists())) {
         skippedCount++;
         continue;
       }
 
-      const sizeKB = fileInfo.size / 1024;
+      const size = bunFile.size;
+      const sizeKB = size / 1024;
       if (sizeKB > maxFileSize) {
         skippedCount++;
-        skippedSize += fileInfo.size;
+        skippedSize += size;
         continue;
       }
 
-      // 🛡️ Binary guard: null byte di 4KB pertama = bukan file teks
+      // 🛡️ Native Bun fast binary guard: zero-copy bytes() dari 4KB pertama
       try {
-        const head = new Uint8Array(
-          await Bun.file(fullPath).slice(0, 4096).arrayBuffer(),
-        );
+        const head = await bunFile.slice(0, 4096).bytes();
         if (head.includes(0)) {
           skippedCount++;
-          skippedSize += fileInfo.size;
+          skippedSize += size;
           continue;
         }
       } catch {
@@ -170,12 +164,12 @@ export class Scanner {
       }
 
       const ext = extname(rel);
-      files.push({ path: fullPath, relPath: rel, size: fileInfo.size, ext });
+      files.push({ path: fullPath, relPath: rel, size, ext });
       includedRels.push(rel);
-      totalSize += fileInfo.size;
+      totalSize += size;
       if (!extStats[ext]) extStats[ext] = { count: 0, size: 0 };
       extStats[ext].count++;
-      extStats[ext].size += fileInfo.size;
+      extStats[ext].size += size;
     }
 
     return {
@@ -327,7 +321,7 @@ export class Scanner {
     let forceIncludedCount = 0;
     const extStats: Record<string, { count: number; size: number }> = {};
 
-    // 🔥 REWRITE: Walk function dengan prefix tree yang benar
+    // ⚡ NATIVE BUN OPTIMIZED: Dirent-based walk + native Bun.file.size
     const walk = async (dir: string, prefix: string) => {
       let entries;
       try {
@@ -362,32 +356,32 @@ export class Scanner {
             continue;
           }
 
-          let fileInfo;
-          try {
-            fileInfo = await stat(fullPath);
-          } catch {
+          // ⚡ NATIVE BUN: Gunakan Bun.file(path).size alih-alih fs.stat() yang lambat
+          const bunFile = Bun.file(fullPath);
+          const size = bunFile.size;
+          if (size === 0 && !(await bunFile.exists())) {
             skippedCount++;
             continue;
           }
 
-          const sizeKB = fileInfo.size / 1024;
+          const sizeKB = size / 1024;
           if (reason !== "force-include" && sizeKB > config.maxFileSize) {
             skippedCount++;
-            skippedSize += fileInfo.size;
+            skippedSize += size;
             continue;
           }
 
           const ext = extname(entry.name);
           files.push({
             path: fullPath,
-            relPath: relative(rootDir, fullPath),
-            size: fileInfo.size,
+            relPath: relative(rootDir, fullPath).replace(/\\/g, "/"),
+            size,
             ext,
           });
-          totalSize += fileInfo.size;
+          totalSize += size;
           if (!extStats[ext]) extStats[ext] = { count: 0, size: 0 };
           extStats[ext].count++;
-          extStats[ext].size += fileInfo.size;
+          extStats[ext].size += size;
           if (reason === "force-include") forceIncludedCount++;
 
           visible.push({ name: entry.name, isDirectory: false, fullPath });

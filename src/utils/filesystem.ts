@@ -1,12 +1,20 @@
 // --- src/utils/filesystem.ts ---
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { isAbsolute, normalize, resolve } from "node:path";
+import { stat } from "node:fs/promises";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  normalize,
+  parse,
+  resolve,
+} from "node:path";
 import { generateLog } from "./logger.js";
 
 /**
  * Opens a file or directory using the default system application.
- * Cross-platform support (Windows/macOS/Linux).
+ * Cross-platform support (Windows/macOS/Linux) using native Bun.spawn.
  *
  * @param {string} path - The path to the file or directory to open.
  * @returns {void}
@@ -19,7 +27,9 @@ export function openFile(path: string): void {
   // Linux fallback usually needs 'xdg-open', adding simplistic support here
   const finalCmd = process.platform === "linux" ? "xdg-open" : cmd;
 
-  spawn(finalCmd, [path], { stdio: "ignore", detached: true }).unref();
+  Bun.spawn([finalCmd, path], {
+    stdio: ["ignore", "ignore", "ignore"],
+  }).unref();
 }
 
 /**
@@ -46,6 +56,71 @@ export function resolvePath(input: string): string | null {
   if (existsSync(p)) return p;
 
   return null;
+}
+
+/**
+ * Detects the real root directory of a project by climbing up looking for
+ * .git, package.json, or prompter.config.json.
+ */
+export async function findProjectRoot(startPath: string): Promise<string> {
+  let current = resolve(startPath);
+  try {
+    const s = await stat(current);
+    if (!s.isDirectory()) {
+      current = dirname(current);
+    }
+  } catch {
+    current = dirname(current);
+  }
+
+  const { root } = parse(current);
+  let checked = current;
+
+  while (checked && checked !== root) {
+    if (
+      (await Bun.file(join(checked, ".git", "config")).exists()) ||
+      (await Bun.file(join(checked, "package.json")).exists()) ||
+      (await Bun.file(join(checked, "prompter.config.json")).exists())
+    ) {
+      return checked;
+    }
+    const parent = dirname(checked);
+    if (parent === checked) break;
+    checked = parent;
+  }
+
+  return current;
+}
+
+/**
+ * Gets the project name from git config, package.json, or folder name.
+ */
+export async function getProjectName(root: string): Promise<string> {
+  try {
+    const gitConfigPath = join(root, ".git", "config");
+    const gitConfigFile = Bun.file(gitConfigPath);
+
+    if (await gitConfigFile.exists()) {
+      const text = await gitConfigFile.text();
+      const match = text.match(/url\s*=\s*.*\/([^/]+?)(\.git)?\s*$/m);
+      if (match?.[1]) {
+        return match[1];
+      }
+    }
+  } catch {}
+
+  try {
+    const pkgPath = join(root, "package.json");
+    const pkgFile = Bun.file(pkgPath);
+    if (await pkgFile.exists()) {
+      const pkg = await pkgFile.json();
+      if (pkg.name) {
+        return pkg.name.replace(/^@[^/]+\//, "");
+      }
+    }
+  } catch {}
+
+  return basename(root);
 }
 
 /**
@@ -106,12 +181,16 @@ export async function smartOpenFolder(path: string): Promise<void> {
       });
     } catch {
       // Fallback if PowerShell fails
-      spawn("explorer", [targetPath], { detached: true }).unref();
+      Bun.spawn(["explorer", targetPath], {
+        stdio: ["ignore", "ignore", "ignore"],
+      }).unref();
     }
     return;
   }
 
   // 🍎🐧 MAC/LINUX FALLBACK (Standard Open)
   const cmd = process.platform === "darwin" ? "open" : "xdg-open";
-  spawn(cmd, [absPath], { stdio: "ignore", detached: true }).unref();
+  Bun.spawn([cmd, absPath], {
+    stdio: ["ignore", "ignore", "ignore"],
+  }).unref();
 }

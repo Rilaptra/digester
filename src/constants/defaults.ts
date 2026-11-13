@@ -16,7 +16,12 @@ export const SYSTEM = {
   VERSION: pkg.version,
   ROOT_DIR,
   FILENAME: __filename,
-  OUT_DIR: join(ROOT_DIR, "generated"),
+  get OUT_DIR(): string {
+    return join(process.cwd(), "generated");
+  },
+  getOutDir(customRoot?: string): string {
+    return join(customRoot || process.cwd(), "generated");
+  },
   BIN_DIR: join(ROOT_DIR, "bin"),
   AUTH_FILE: join(ROOT_DIR, "bin", "auth.config.json"), // Global auth storage in bin
   CONCURRENCY: 64,

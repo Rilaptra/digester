@@ -1,7 +1,6 @@
 /** biome-ignore-all lint/suspicious/noControlCharactersInRegex: <explanation: Biome> */
-import { basename, dirname, join, parse, relative, resolve } from "node:path"; // Import basename explicit
+import { basename, join, relative } from "node:path"; // Import basename explicit
 import chalk from "chalk";
-import Table from "cli-table3";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { DependencyTracer } from "../core/DependencyTracer.js";
@@ -10,6 +9,7 @@ import type { ScanStats } from "../types/index.js";
 import { promptFileExplorer } from "../utils/explorer.js";
 import * as Utils from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
+import { Table } from "../utils/table.js";
 
 export class TraceCommand extends BaseCommand {
   public name = "trace";
@@ -43,10 +43,10 @@ export class TraceCommand extends BaseCommand {
 
     // 🔥 FIX: DETECT REAL PROJECT ROOT
     // Jangan pake CWD digester, tapi cari root dari file target
-    const targetRoot = await this.findProjectRoot(entryFile);
+    const targetRoot = await Utils.findProjectRoot(entryFile);
 
     // Relative path buat display
-    const relEntry = relative(targetRoot, entryFile);
+    const relEntry = relative(targetRoot, entryFile).replace(/\\/g, "/");
 
     this.success(`Context Root: ${chalk.dim(targetRoot)}`);
     this.success(`Target File: ${chalk.bold(relEntry)}`);
@@ -74,33 +74,6 @@ export class TraceCommand extends BaseCommand {
     await this.processFiles(filesToDigest, targetRoot, relEntry);
   }
 
-  /**
-   * 🔥 Helper baru: Cari package.json ke atas untuk nentuin root project target
-   */
-  private async findProjectRoot(filePath: string): Promise<string> {
-    let current = dirname(resolve(filePath));
-    const { root } = parse(current);
-
-    // Loop naik ke atas sampai ketemu package.json atau mentok drive root (C:\)
-    while (current !== root) {
-      if (await Bun.file(join(current, "package.json")).exists()) {
-        return current;
-      }
-      current = dirname(current);
-    }
-
-    // Fallback: Kalau gak nemu package.json, pake folder tempat file itu berada
-    return dirname(resolve(filePath));
-  }
-
-  // --- Regex Cleaner ---
-  private stripAnsi(str: string): string {
-    return str.replace(
-      /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g,
-      "",
-    );
-  }
-
   private async processFiles(
     filePaths: Set<string>,
     root: string,
@@ -123,18 +96,18 @@ export class TraceCommand extends BaseCommand {
     const sortedPaths = Array.from(filePaths).sort();
 
     for (const fullPath of sortedPaths) {
-      const relPath = relative(root, fullPath); // Path relative terhadap targetRoot
+      const relPath = relative(root, fullPath).replace(/\\/g, "/"); // Path relative terhadap targetRoot
       const filename = fullPath.split("/").pop() || "";
 
       if (config.ignoredPatterns.has(filename)) continue;
 
       try {
-        const { stat } = await import("node:fs/promises");
-        const s = await stat(fullPath);
+        const bunFile = Bun.file(fullPath);
+        const size = bunFile.size;
 
-        if (s.size > config.maxFileSize) {
+        if (size > config.maxFileSize * 1024) {
           stats.skippedCount++;
-          stats.skippedSize += s.size;
+          stats.skippedSize += size;
           continue;
         }
 
@@ -145,15 +118,15 @@ export class TraceCommand extends BaseCommand {
         stats.files.push({
           path: fullPath,
           relPath: relPath,
-          size: s.size,
+          size,
           ext: ext.replace(".", "") || "txt",
         });
 
-        stats.totalSize += s.size;
+        stats.totalSize += size;
 
         if (!stats.extStats[ext]) stats.extStats[ext] = { count: 0, size: 0 };
         stats.extStats[ext].count++;
-        stats.extStats[ext].size += s.size;
+        stats.extStats[ext].size += size;
 
         const isEntry = fullPath.endsWith(entryLabel) || relPath === entryLabel;
         const icon = isEntry ? "🎯" : "🔗";
@@ -165,7 +138,7 @@ export class TraceCommand extends BaseCommand {
     processSpinner.succeed("Digest ready.");
 
     this.displayReport(stats);
-    await this.writeOutput(stats, entryLabel);
+    await this.writeOutput(stats, entryLabel, root);
   }
 
   private displayReport(stats: ScanStats) {
@@ -182,20 +155,22 @@ export class TraceCommand extends BaseCommand {
     generateLog({ type: "info", raw: true }, table.toString());
   }
 
-  private async writeOutput(stats: ScanStats, entryLabel: string) {
+  private async writeOutput(
+    stats: ScanStats,
+    entryLabel: string,
+    targetRoot?: string,
+  ) {
+    const outDir = SYSTEM.getOutDir(targetRoot);
     const safeLabel = entryLabel.replace(/[/\\]/g, "-");
-    const outPath = join(
-      SYSTEM.OUT_DIR,
-      `DIGEST_TRACE_${safeLabel}_${Date.now()}.md`,
-    );
+    const outPath = join(outDir, `DIGEST_TRACE_${safeLabel}_${Date.now()}.md`);
 
-    if (!(await Bun.file(SYSTEM.OUT_DIR).exists())) {
+    if (!(await Bun.file(outDir).exists())) {
       const { mkdir } = await import("node:fs/promises");
-      await mkdir(SYSTEM.OUT_DIR, { recursive: true });
+      await mkdir(outDir, { recursive: true });
     }
 
-    // Clean ANSI codes from tree before writing
-    const cleanTree = stats.tree.map((line) => this.stripAnsi(line)).join("\n");
+    // ⚡ NATIVE BUN: Bersihkan kode ANSI dengan Bun.stripANSI (jauh lebih cepat dari regex)
+    const cleanTree = stats.tree.map((line) => Bun.stripANSI(line)).join("\n");
 
     const writer = Bun.file(outPath).writer();
 
@@ -210,17 +185,25 @@ export class TraceCommand extends BaseCommand {
 
     for (const f of stats.files) {
       try {
-        const text = await Bun.file(f.path).text();
+        const bunFile = Bun.file(f.path);
+        // ⚡ NATIVE BUN: cek binary 1024 bytes pertama
+        const head = await bunFile.slice(0, 1024).bytes();
+        if (head.includes(0)) {
+          writer.write(`\n// --- ${f.relPath} (Skipped: binary file) ---\n`);
+          continue;
+        }
+
+        let text = await bunFile.text();
+        if (text.includes("\r")) text = text.replace(/\r\n/g, "\n");
         writer.write(
           `\n// --- ${f.relPath} ---\n\`\`\`${f.ext}\n${text}\n\`\`\`\n`,
         );
       } catch {}
     }
 
-    writer.end();
-    // Gunakan import 'basename' langsung, bukan via Utils
+    await writer.end();
     writeSpin.succeed(chalk.green(`Saved: generated/${basename(outPath)}`));
 
-    Utils.openFile(SYSTEM.OUT_DIR);
+    Utils.openFile(outDir);
   }
 }

@@ -1,5 +1,7 @@
 # digester
 
+![Version](https://img.shields.io/badge/Version-17.16.0--ai-blue?style=for-the-badge)
+
 > AI-powered CLI toolkit for automated commits, code scanning, dependency tracing, and developer workflow automation. Built with [Bun](https://bun.sh) ⚡
 
 [![npm version](https://img.shields.io/npm/v/@rilaptra/digester.svg)](https://www.npmjs.com/package/@rilaptra/digester)

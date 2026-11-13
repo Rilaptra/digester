@@ -5,9 +5,9 @@ import { BaseCommand } from "../core/BaseCommand.js";
 import { ToastBuilder } from "../utils/index.js";
 
 export class TestCommand extends BaseCommand {
-  public name = "test";
+  public name = "demo";
   public description = "Stress test for Advanced OS Native Notifications";
-  public aliases = ["demo", "tui"];
+  public aliases = ["test-notify", "tui"];
 
   public async execute(_args: string[]): Promise<void> {
     this.createBox("🧪 ADVANCED NOTIFICATION STRESS TEST");

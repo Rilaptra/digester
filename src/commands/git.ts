@@ -1,14 +1,14 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import chalk from "chalk";
-import Table from "cli-table3";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { Scanner } from "../core/Scanner.js";
 import { ConfigManager } from "../managers/ConfigManager.js";
 import type { ScanStats } from "../types/index.js";
-import * as Utils from "../utils/index.js"; // Pastikan utils udah direfactor sesuai saran sebelumnya
+import * as Utils from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
+import { Table } from "../utils/table.js";
 
 /**
  * Command to clone, scan, and digest a remote Git repository.
@@ -30,7 +30,6 @@ export class GitCommand extends BaseCommand {
     }
 
     // 2. Setup Temp Directory
-    // Pake timestamp biar unique & gak collision kalau run multiple instances
     const repoName = this.extractRepoName(repoUrl);
     const tempDir = join(
       process.cwd(),
@@ -45,11 +44,10 @@ export class GitCommand extends BaseCommand {
 
     try {
       // 3. Git Clone (Shallow Clone for Speed)
-      // --depth 1 wajib biar gak download history 10 tahun ke belakang
       const proc = Bun.spawn(
         ["git", "clone", "--depth", "1", repoUrl, tempDir],
         {
-          stdio: ["ignore", "pipe", "pipe"], // Capture error if any
+          stdio: ["ignore", "pipe", "pipe"],
         },
       );
 
@@ -69,14 +67,12 @@ export class GitCommand extends BaseCommand {
     } catch (e) {
       cloneSpinner.fail(`Error: ${(e as Error).message}`);
     } finally {
-      // 5. Cleanup (Wajib!)
-      // Pake try-catch di finally biar kalau cleanup gagal, app gak crash bodoh
+      // 5. Cleanup
       try {
         if (
           (await Bun.file(join(tempDir, "package.json")).exists()) ||
           (await Bun.file(join(tempDir, ".git")).exists())
         ) {
-          // Safety check: Make sure we are deleting the temp dir we created
           const cleanSpinner = this.spinner("Cleaning up temporary files...");
           await rm(tempDir, { recursive: true, force: true });
           cleanSpinner.succeed("Cleanup complete.");
@@ -88,19 +84,11 @@ export class GitCommand extends BaseCommand {
     }
   }
 
-  /**
-   * Smart URL Resolver.
-   * Handles:
-   * - "user/repo" -> "https://github.com/user/repo.git"
-   * - "https://..." -> "https://..."
-   * - "git@..." -> "git@..."
-   */
   private resolveRepoUrl(args: string[]): string | undefined {
     if (args.length === 0) return undefined;
 
     const raw = args[0];
 
-    // Case 1: Standard URL or SSH
     if (
       raw.startsWith("http") ||
       raw.startsWith("git@") ||
@@ -109,52 +97,33 @@ export class GitCommand extends BaseCommand {
       return raw;
     }
 
-    // Case 2: "user repo" (space separated)
     if (args.length === 2) {
       return `https://github.com/${args[0]}/${args[1]}.git`;
     }
 
-    // Case 3: "user/repo" shorthand (GitHub default)
     if (raw.split("/").length === 2) {
       return `https://github.com/${raw}.git`;
     }
 
-    return raw; // Fallback try
+    return raw;
   }
 
   private extractRepoName(url: string): string {
-    // Remove .git suffix and extract last part
     const clean = url.replace(/\.git$/, "");
     const parts = clean.split("/");
     return parts[parts.length - 1] || "repository";
   }
 
-  /**
-   * Core scanning logic (Reused from ScanCommand logic mostly)
-   */
   private async scanRepo(targetDir: string, repoName: string) {
     const start = performance.now();
-
-    // Load config from the CLONED repo (if they have prompter.config.json)
-    // Or fallback to default.
     const config = await ConfigManager.load(targetDir);
 
     const spinner = this.spinner("Analyzing codebase structure...");
-
-    // Execute Core Scanner
     const stats = await Scanner.run(targetDir, config);
-
-    // Fix Relative Paths
-    // Scanner.run returns relative to targetDir.
-    // Since targetDir is temp, the relative paths are actually correct (e.g. "src/index.ts")
-    // We don't need complex adjustments here.
 
     spinner.succeed(`Scanned ${stats.files.length} files.`);
 
-    // Display Stats
     this.displayReport(stats);
-
-    // Write Output
     await this.writeOutput(stats, repoName);
 
     const duration = (performance.now() - start).toFixed(0);
@@ -183,7 +152,6 @@ export class GitCommand extends BaseCommand {
     const outFileName = `DIGEST_REMOTE_${repoName}_${Date.now()}.md`;
     const outPath = join(SYSTEM.OUT_DIR, outFileName);
 
-    // Ensure out dir exists
     if (!(await Bun.file(SYSTEM.OUT_DIR).exists())) {
       const { mkdir } = await import("node:fs/promises");
       await mkdir(SYSTEM.OUT_DIR, { recursive: true });
@@ -193,7 +161,6 @@ export class GitCommand extends BaseCommand {
       highWaterMark: SYSTEM.CHUNK_SIZE,
     });
 
-    // Write Header
     writer.write(
       `# Remote Repository Digest: ${repoName}\n\n` +
         `> Generated by Prompter CLI\n` +
@@ -205,14 +172,20 @@ export class GitCommand extends BaseCommand {
     const writeSpin = this.spinner("Generating Markdown Digest...");
     let done = 0;
 
-    // Write Files
     for (let i = 0; i < stats.files.length; i += SYSTEM.CONCURRENCY) {
       const chunk = stats.files.slice(i, i + SYSTEM.CONCURRENCY);
 
       const contents = await Promise.all(
         chunk.map(async (f) => {
           try {
-            const text = await Bun.file(f.path).text();
+            const bunFile = Bun.file(f.path);
+            const head = await bunFile.slice(0, 1024).bytes();
+            if (head.includes(0)) {
+              return `\n// --- ${f.relPath} (Skipped: binary file) ---\n`;
+            }
+
+            let text = await bunFile.text();
+            if (text.includes("\r")) text = text.replace(/\r\n/g, "\n");
             return `\n// --- ${f.relPath} ---\n\`\`\`${f.ext}\n${text}\n\`\`\`\n`;
           } catch {
             return `\n// --- ${f.relPath} (Error Reading File) ---\n`;
@@ -221,6 +194,7 @@ export class GitCommand extends BaseCommand {
       );
 
       for (const c of contents) writer.write(c);
+      writer.flush();
 
       done += chunk.length;
       writeSpin.text = `Writing ${Math.round(
@@ -228,10 +202,9 @@ export class GitCommand extends BaseCommand {
       )}%`;
     }
 
-    writer.end();
+    await writer.end();
     writeSpin.succeed(chalk.green(`Digest saved: generated/${outFileName}`));
 
-    // Optional: Ask to open
     Utils.openFile(SYSTEM.OUT_DIR);
   }
 }

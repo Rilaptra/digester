@@ -4,7 +4,6 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import chalk from "chalk";
-import { SYSTEM } from "../constants/defaults.js";
 import { generateLog } from "../utils/logger.js";
 
 /**
@@ -16,11 +15,11 @@ export class GitManager {
    * Prepares the repository and retrieves a clean Git diff.
    * Automatically initializes Git if not found and stages all changes.
    *
-   * @param targetDir - The root directory of the Git repository. Defaults to SYSTEM.ROOT_DIR.
+   * @param targetDir - The root directory of the Git repository. Defaults to process.cwd().
    * @returns A promise that resolves to a filtered, optimized diff string.
    */
   static async prepareAndGetDiff(
-    targetDir: string = SYSTEM.ROOT_DIR,
+    targetDir: string = process.cwd(),
   ): Promise<string> {
     try {
       const gitDir = join(targetDir, ".git");
@@ -65,14 +64,13 @@ export class GitManager {
    * Supports major, minor, and patch bumps.
    *
    * @param bumpType - The type of version bump ('major', 'minor', 'patch', or 'none').
-   * @param targetDir - The root directory containing package.json. Defaults to SYSTEM.ROOT_DIR.
+   * @param targetDir - The root directory containing package.json. Defaults to process.cwd().
    * @returns A promise that resolves to the new version string or null if failed.
    */
   static async updateVersion(
     bumpType: string,
-    targetDir: string = SYSTEM.ROOT_DIR,
+    targetDir: string = process.cwd(),
   ): Promise<string | null> {
-    // Assuming ROOT_DIR is where package.json lives
     const pkgPath = join(targetDir, "package.json");
     const file = Bun.file(pkgPath);
     if (!(await file.exists())) return null;
@@ -119,13 +117,13 @@ export class GitManager {
    *
    * @param msg - The commit message.
    * @param tag - Optional version tag (e.g., '1.0.0').
-   * @param targetDir - The root directory of the Git repository. Defaults to SYSTEM.ROOT_DIR.
+   * @param targetDir - The root directory of the Git repository. Defaults to process.cwd().
    * @throws Error if the Git commit process fails.
    */
   static async executeCommit(
     msg: string,
     tag?: string,
-    targetDir: string = SYSTEM.ROOT_DIR,
+    targetDir: string = process.cwd(),
   ) {
     try {
       const commitProc = Bun.spawn(["git", "commit", "-m", msg], {
@@ -262,11 +260,11 @@ export class GitManager {
   /**
    * Pushes the current branch and tags to the remote origin.
    *
-   * @param targetDir - The root directory of the Git repository. Defaults to SYSTEM.ROOT_DIR.
+   * @param targetDir - The root directory of the Git repository. Defaults to process.cwd().
    * @param branchName - Optional branch name to push. Defaults to the current branch.
    */
   static async pushToRemote(
-    targetDir: string = SYSTEM.ROOT_DIR,
+    targetDir: string = process.cwd(),
     branchName?: string,
   ) {
     const branch = branchName || (await GitManager.getCurrentBranch(targetDir));
@@ -307,11 +305,11 @@ export class GitManager {
    * If the badge is not found, it attempts to inject it after the H1 header.
    *
    * @param newVer - The new version string to display in the badge.
-   * @param targetDir - The root directory containing README.md. Defaults to SYSTEM.ROOT_DIR.
+   * @param targetDir - The root directory containing README.md. Defaults to process.cwd().
    */
   static async updateReadmeVersion(
     newVer: string,
-    targetDir: string = SYSTEM.ROOT_DIR,
+    targetDir: string = process.cwd(),
   ) {
     const readmePath = join(targetDir, "README.md");
     const readmeFile = Bun.file(readmePath);
@@ -359,15 +357,14 @@ export class GitManager {
    * Automatically updates the commands reference table in README.md.
    * Scans the commands directory, extracts metadata from command files, and generates a markdown table.
    *
-   * @param targetDir - The root directory of the project. Defaults to SYSTEM.ROOT_DIR.
+   * @param targetDir - The root directory of the project. Defaults to process.cwd().
    */
-  static async updateReadmeCommands(targetDir: string = SYSTEM.ROOT_DIR) {
+  static async updateReadmeCommands(targetDir: string = process.cwd()) {
     const commandsDir = join(targetDir, "src", "commands");
     const readmePath = join(targetDir, "README.md");
     const readmeFile = Bun.file(readmePath);
 
-    if (!(await readmeFile.exists()) || !(await Bun.file(commandsDir).exists()))
-      return;
+    if (!(await readmeFile.exists()) || !existsSync(commandsDir)) return;
 
     try {
       // 1. Scan & Parse Command Files

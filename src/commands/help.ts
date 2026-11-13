@@ -1,8 +1,8 @@
 import chalk from "chalk";
-import Table from "cli-table3";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import type { CommandLoader } from "../core/CommandLoader.js";
+import { Table } from "../utils/table.js";
 
 export class HelpCommand extends BaseCommand {
   public name = "help";

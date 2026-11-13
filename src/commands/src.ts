@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import chalk from "chalk";
-import Table from "cli-table3";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { Scanner } from "../core/Scanner.js";
@@ -9,11 +8,12 @@ import { ConfigManager } from "../managers/ConfigManager.js";
 import type { ScanStats } from "../types/index.js";
 import * as UtilFunctions from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
+import { Table } from "../utils/table.js";
 
 export class SrcCommand extends BaseCommand {
   public name = "source";
   public description = "digest the source code of this tool";
-  public aliases: string[] = ["src", "srccode", "self"];
+  public aliases: string[] = ["srccode", "self"];
 
   async execute() {
     const srcPath = SYSTEM.ROOT_DIR;
@@ -27,19 +27,7 @@ export class SrcCommand extends BaseCommand {
   }
 
   private async getProjectName(root: string): Promise<string> {
-    try {
-      const gitConfigPath = join(root, ".git", "config");
-      const gitConfigFile = Bun.file(gitConfigPath);
-
-      if (await gitConfigFile.exists()) {
-        const text = await gitConfigFile.text();
-        const match = text.match(/url\s*=\s*.*\/([^/]+?)(\.git)?\s*$/m);
-        if (match?.[1]) {
-          return match[1];
-        }
-      }
-    } catch {}
-    return basename(root);
+    return UtilFunctions.getProjectName(root);
   }
 
   private async scanTargets(paths: string[]) {
@@ -171,15 +159,12 @@ export class SrcCommand extends BaseCommand {
   }
 
   private async writeOutput(stats: ScanStats, projectName: string) {
-    const outPath = join(
-      SYSTEM.OUT_DIR,
-      `DIGEST_${projectName}_SRC_${Date.now()}.md`,
-    );
+    const outDir = join(SYSTEM.ROOT_DIR, "generated");
+    const outPath = join(outDir, `DIGEST_${projectName}_SRC_${Date.now()}.md`);
 
-    if (!(await Bun.file(SYSTEM.OUT_DIR).exists())) {
+    if (!(await Bun.file(outDir).exists())) {
       const fs = await import("node:fs/promises");
-      if (!existsSync(SYSTEM.OUT_DIR))
-        await fs.mkdir(SYSTEM.OUT_DIR, { recursive: true });
+      if (!existsSync(outDir)) await fs.mkdir(outDir, { recursive: true });
     }
 
     const writer = Bun.file(outPath).writer({
@@ -201,7 +186,14 @@ export class SrcCommand extends BaseCommand {
       const contents = await Promise.all(
         chunk.map(async (f) => {
           try {
-            const text = await Bun.file(f.path).text();
+            const bunFile = Bun.file(f.path);
+            const head = await bunFile.slice(0, 1024).bytes();
+            if (head.includes(0)) {
+              return `\n// --- ${f.relPath} (Skipped: binary file) ---\n`;
+            }
+
+            let text = await bunFile.text();
+            if (text.includes("\r")) text = text.replace(/\r\n/g, "\n");
             return `\n// --- ${f.relPath} ---\n\`\`\`${f.ext}\n${text}\n\`\`\`\n`;
           } catch {
             return `\n// --- ${f.relPath} (Error Reading File) ---\n`;
@@ -210,6 +202,7 @@ export class SrcCommand extends BaseCommand {
       );
 
       for (const c of contents) writer.write(c);
+      writer.flush();
 
       done += chunk.length;
       writeSpin.text = `Writing ${Math.round(
@@ -217,10 +210,10 @@ export class SrcCommand extends BaseCommand {
       )}%`;
     }
 
-    writer.end();
+    await writer.end();
     writeSpin.succeed(chalk.green(`Saved: ${basename(outPath)}`));
 
     this.dim("   📂 Opening output directory...");
-    UtilFunctions.openFile(SYSTEM.OUT_DIR);
+    UtilFunctions.openFile(outDir);
   }
 }

@@ -1,5 +1,5 @@
+import { resolve } from "node:path";
 import chalk from "chalk";
-import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import * as Utils from "../utils/index.js";
 
@@ -7,15 +7,16 @@ export class OpenCommand extends BaseCommand {
   public name = "open";
   public description =
     "Open source code or specific files in your preferred editor or file manager.";
-  public aliases = ["o", "code", "start"];
+  public aliases = ["o"];
 
   public async execute(args: string[]): Promise<void> {
     let app = args[0];
+    const targetPath = args[1] ? resolve(args[1]) : process.cwd();
 
     if (!app) {
       const selection = await this.promptSelectV2(
         "Where do you want to open the source code?",
-        ["System Default", "Visual Studio Code", "Explorer", "Cancel"],
+        ["Visual Studio Code", "Explorer", "System Default", "Cancel"],
         { columns: 2 },
       );
 
@@ -26,9 +27,9 @@ export class OpenCommand extends BaseCommand {
 
       // Map selection to app keyword
       const map: Record<string, string> = {
-        "System Default": "system",
         "Visual Studio Code": "vscode",
         Explorer: "explorer",
+        "System Default": "system",
       };
       app = map[selection];
     }
@@ -53,13 +54,14 @@ export class OpenCommand extends BaseCommand {
 
     if (apps.vscode.includes(lowerApp)) {
       const spinner = this.spinner(
-        chalk.cyan("📂 Opening Source Code Using Visual Studio Code..."),
+        chalk.cyan(`📂 Opening ${targetPath} using Visual Studio Code...`),
       );
       try {
-        Bun.spawnSync(["code", SYSTEM.ROOT_DIR], {
-          stdio: ["ignore", "ignore", "ignore"], // Detach output to avoid clutter
-        });
-        spinner.succeed("Opened Source Code Using Visual Studio Code");
+        // Native Bun: Open in VS Code
+        Bun.spawn(["code", targetPath], {
+          stdio: ["ignore", "ignore", "ignore"],
+        }).unref();
+        spinner.succeed(`Opened in Visual Studio Code: ${targetPath}`);
       } catch {
         spinner.fail(chalk.red("Failed to open VS Code. Is it installed?"));
       }
@@ -68,21 +70,21 @@ export class OpenCommand extends BaseCommand {
 
     if (apps.explorer.includes(lowerApp)) {
       const spinner = this.spinner(
-        chalk.cyan("📂 Opening Source Code in Explorer..."),
+        chalk.cyan(`📂 Opening folder in Explorer: ${targetPath}...`),
       );
-      Bun.spawnSync(["explorer", SYSTEM.ROOT_DIR]);
-      spinner.succeed("Opened Source Code folder");
+      Utils.smartOpenFolder(targetPath);
+      spinner.succeed(`Opened folder in Explorer: ${targetPath}`);
       return;
     }
 
     // Default / System Open (matches "system" from map or unknown args)
     if (lowerApp === "system" || !app) {
-      this.log(chalk.cyan("📂 Opening source code..."));
-      Utils.openFile(SYSTEM.ROOT_DIR);
+      this.log(chalk.cyan(`📂 Opening ${targetPath}...`));
+      Utils.openFile(targetPath);
       return;
     }
 
     this.warn(`Unknown application: ${app}. Trying to system open...`);
-    Bun.spawnSync(["explorer", SYSTEM.ROOT_DIR]);
+    Utils.smartOpenFolder(targetPath);
   }
 }

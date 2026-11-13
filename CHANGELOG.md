@@ -1,5 +1,12 @@
 # Changelog
 
+## [17.16.0-ai] - 2026-11-13
+- 🚀 Replace heavy external `cli-table3` dependency with a lightweight, native zero-dependency table utility (`src/utils/table.ts`) using Bun string-width for accurate ANSI/emoji alignment
+- ⚡ Optimize file scanning and binary checks in `Scanner.ts` by leveraging native Bun zero-copy buffer methods (`Bun.file().bytes()`, `Bun.stripANSI`, and fast rapidhash/crc32 utilities)
+- 🛠️ Refactor filesystem helpers to include robust `findProjectRoot` and `getProjectName` logic with Windows path normalizations
+- 📦 Update project build configurations in `package.json` and setup scripts to properly handle Windows `digest.ps1` and `digest.bat` shims
+
+
 ## [17.15.1-ai] - 2026-09-06
 - 📦 Update `bun.lock` and `package.json` with latest dependency versions.
 - ⚡️ Upgrade `@biomejs/biome` from `2.5.2` to `2.5.12` for tooling improvements.

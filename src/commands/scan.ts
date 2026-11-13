@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, isAbsolute, join, relative } from "node:path";
 import chalk from "chalk";
-import Table from "cli-table3";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { Scanner } from "../core/Scanner.js";
@@ -14,6 +13,7 @@ import type {
 } from "../types/index.js";
 import * as UtilFunctions from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
+import { Table } from "../utils/table.js";
 
 /**
  * 🔥 FIX NESTED FENCE: fence harus SELALU lebih panjang dari run
@@ -88,6 +88,7 @@ export class ScanCommand extends BaseCommand {
     this.createBox("🤖 AI COPILOT DIGESTER", "Direct File Selection");
 
     const cwd = process.cwd();
+    const targetRoot = await UtilFunctions.findProjectRoot(cwd);
     const auth = await ConfigManager.getAuth();
 
     if (!auth.apiKey) {
@@ -202,8 +203,6 @@ export class ScanCommand extends BaseCommand {
           let added = 0;
           for (const abs of picked) {
             const rel = relative(cwd, abs).replace(/\\/g, "/");
-            // Bebas nambah apapun (termasuk yang di-ignore config) —
-            // digestFiles baca langsung, ignore rule nggak apply.
             if (rel && !finalPaths.has(rel)) {
               finalPaths.add(rel);
               added++;
@@ -252,7 +251,6 @@ export class ScanCommand extends BaseCommand {
           .forEach((p) => multiSelect.add(p, p, { selected: true }));
 
         const keptPaths = await multiSelect.run();
-        // 🔥 FIX: hitung SEBELUM reassign (dulu selalu 0)
         const removedCount = finalPaths.size - keptPaths.length;
         finalPaths = new Set(keptPaths);
         this.warn(`   🗑️ Removed ${removedCount} file(s).`);
@@ -274,13 +272,17 @@ export class ScanCommand extends BaseCommand {
       this.warn("No files selected. Aborted.");
       return;
     }
-    await this.digestSelected(Array.from(finalPaths));
+    await this.digestSelected(Array.from(finalPaths), targetRoot);
   }
 
   /** Digest daftar file eksplisit → reuse displayReport + writeOutput */
-  private async digestSelected(paths: string[]): Promise<void> {
-    const cwd = process.cwd();
-    const projectName = await this.getProjectName(cwd);
+  private async digestSelected(
+    paths: string[],
+    targetRoot?: string,
+  ): Promise<void> {
+    const root =
+      targetRoot || (await UtilFunctions.findProjectRoot(process.cwd()));
+    const projectName = await this.getProjectName(root);
 
     this.log(chalk.cyan(`\n⚡ PROMPTER v${SYSTEM.VERSION}`));
     this.dim(`   Project: ${chalk.bold(projectName)}`);
@@ -288,7 +290,7 @@ export class ScanCommand extends BaseCommand {
     const spinner = this.spinner(
       `Digesting ${paths.length} selected file(s)...`,
     );
-    const stats = await Scanner.digestFiles(cwd, paths);
+    const stats = await Scanner.digestFiles(root, paths);
     spinner.succeed(`Digested ${stats.files.length}/${paths.length} file(s).`);
 
     if (stats.files.length === 0) {
@@ -314,27 +316,13 @@ export class ScanCommand extends BaseCommand {
       return;
     }
 
-    await this.writeOutput(stats, projectName, "AI");
+    await this.writeOutput(stats, projectName, "AI", root);
   }
 
-  // 🔥 getProjectName — SAMA PERSIS (tidak diubah)
   private async getProjectName(root: string): Promise<string> {
-    try {
-      const gitConfigPath = join(root, ".git", "config");
-      const gitConfigFile = Bun.file(gitConfigPath);
-
-      if (await gitConfigFile.exists()) {
-        const text = await gitConfigFile.text();
-        const match = text.match(/url\s*=\s*.*\/([^/]+?)(\.git)?\s*$/m);
-        if (match?.[1]) {
-          return match[1];
-        }
-      }
-    } catch {
-      // fallback ke folder name
-    }
-    return basename(root);
+    return UtilFunctions.getProjectName(root);
   }
+
   private async scanTargets(paths: string[]) {
     const aggregatedStats: ScanStats = {
       files: [],
@@ -348,24 +336,44 @@ export class ScanCommand extends BaseCommand {
     };
 
     const startTime = performance.now();
-    const projectRoot = process.cwd();
 
-    // 🔥 Panggil Helper di sini
+    const validTargets: { raw: string; resolved: string }[] = [];
+    for (const p of paths) {
+      const resolved = UtilFunctions.resolvePath(p);
+      if (resolved) {
+        validTargets.push({ raw: p, resolved });
+      } else {
+        this.warn(`⚠️  Skipping invalid path: "${p}"`);
+      }
+    }
+
+    if (validTargets.length === 0) {
+      this.error("❌ No valid files or folders found in selected targets.");
+      return;
+    }
+
+    // 🎯 Deteksi root project dari target yang ditentukan, bukan mengunci process.cwd()
+    const primaryTarget = validTargets[0].resolved;
+    const projectRoot = await UtilFunctions.findProjectRoot(primaryTarget);
     const projectName = await this.getProjectName(projectRoot);
     const rootConfig = await ConfigManager.load(projectRoot);
 
     this.log(chalk.cyan(`\n⚡ PROMPTER v${SYSTEM.VERSION}`));
-    this.dim(`   Project: ${chalk.bold(projectName)}`); // Kasih feedback ke user
+    this.dim(`   Project: ${chalk.bold(projectName)}`);
+    this.dim(`   Root:    ${chalk.dim(projectRoot)}`);
 
-    for (const path of paths) {
-      const targetDir = UtilFunctions.resolvePath(path);
-      if (!targetDir) {
-        this.warn(`⚠️  Skipping invalid path: "${path}"`);
-        continue;
-      }
-
+    for (const { resolved: targetDir } of validTargets) {
       // Hitung path relative untuk Tree & Header File
-      const dirNameRelativeToRoot = relative(projectRoot, targetDir);
+      let dirNameRelativeToRoot = relative(projectRoot, targetDir).replace(
+        /\\/g,
+        "/",
+      );
+      if (
+        dirNameRelativeToRoot.startsWith("..") ||
+        isAbsolute(dirNameRelativeToRoot)
+      ) {
+        dirNameRelativeToRoot = basename(targetDir);
+      }
 
       const spinner = this.spinner(
         `Scanning ${chalk.bold(dirNameRelativeToRoot || ".")}...`,
@@ -378,14 +386,19 @@ export class ScanCommand extends BaseCommand {
         } files)`,
       );
 
-      // 🛠️ Update RelPath agar sesuai Project Root
       stats.files.forEach((f) => {
-        f.relPath = relative(projectRoot, f.path);
+        let rel = relative(projectRoot, f.path).replace(/\\/g, "/");
+        if (rel.startsWith("..") || isAbsolute(rel)) {
+          rel = relative(targetDir, f.path).replace(/\\/g, "/");
+          const targetBase = basename(targetDir);
+          rel = `${targetBase}/${rel}`;
+        }
+        f.relPath = rel;
       });
       aggregatedStats.files.push(...stats.files);
 
       // 🛠️ Tree Visual Enhancement
-      if (dirNameRelativeToRoot && dirNameRelativeToRoot !== "") {
+      if (dirNameRelativeToRoot && dirNameRelativeToRoot !== ".") {
         aggregatedStats.tree.push(`📂 ${dirNameRelativeToRoot}/`);
       }
       aggregatedStats.tree.push(...stats.tree);
@@ -394,6 +407,7 @@ export class ScanCommand extends BaseCommand {
       aggregatedStats.skippedCount += stats.skippedCount;
       aggregatedStats.skippedSize += stats.skippedSize;
       aggregatedStats.totalSize += stats.totalSize;
+      aggregatedStats.forceIncludedCount += stats.forceIncludedCount || 0;
 
       for (const [ext, data] of Object.entries(stats.extStats)) {
         if (!aggregatedStats.extStats[ext]) {
@@ -424,13 +438,10 @@ export class ScanCommand extends BaseCommand {
       return;
     }
 
-    // 🔥 Pake projectName yang udah kita dapet di awal
-    await this.writeOutput(aggregatedStats, projectName);
+    await this.writeOutput(aggregatedStats, projectName, "", projectRoot);
   }
 
-  // Display report ga berubah
   private displayReport(stats: ScanStats) {
-    // (Kode sama persis seperti sebelumnya)
     generateLog({ type: "info", raw: true }, "");
     const table = new Table({
       head: [chalk.white("Metric"), chalk.white("Value")],
@@ -475,17 +486,22 @@ export class ScanCommand extends BaseCommand {
     }
     generateLog({ type: "info", raw: true }, "");
   }
-  // writeOutput — FIXED: nested fence + binary guard + await end + label
-  private async writeOutput(stats: ScanStats, projectName: string, label = "") {
+
+  private async writeOutput(
+    stats: ScanStats,
+    projectName: string,
+    label = "",
+    targetRoot?: string,
+  ) {
+    const outDir = SYSTEM.getOutDir(targetRoot);
     const outPath = join(
-      SYSTEM.OUT_DIR,
+      outDir,
       `DIGEST_${projectName}${label ? `_${label}` : ""}_${Date.now()}.md`,
     );
 
-    if (!(await Bun.file(SYSTEM.OUT_DIR).exists())) {
+    if (!(await Bun.file(outDir).exists())) {
       const fs = await import("node:fs/promises");
-      if (!existsSync(SYSTEM.OUT_DIR))
-        await fs.mkdir(SYSTEM.OUT_DIR, { recursive: true });
+      if (!existsSync(outDir)) await fs.mkdir(outDir, { recursive: true });
     }
 
     const writer = Bun.file(outPath).writer({
@@ -505,17 +521,21 @@ export class ScanCommand extends BaseCommand {
       const contents = await Promise.all(
         chunk.map(async (f) => {
           try {
-            let text = await Bun.file(f.path).text();
-
-            // 🛡️ Binary guard: null byte = bukan teks
-            if (text.includes("")) {
+            const bunFile = Bun.file(f.path);
+            // ⚡ NATIVE BUN FAST BINARY GUARD: cek 1024 bytes pertama dengan zero-copy bytes()
+            const head = await bunFile.slice(0, 1024).bytes();
+            if (head.includes(0)) {
               return `\n// --- ${f.relPath} (Skipped: binary file) ---\n`;
             }
 
-            // 🔥 FIX #2: CRLF → LF (hemat token, output konsisten)
-            text = text.replace(/\r\n/g, "\n");
+            let text = await bunFile.text();
 
-            // 🔥 FIX #1: fence adaptif — .md berisi ``` nggak ngerusak struktur
+            // Normalisasi CRLF (Windows) → LF (hemat token)
+            if (text.includes("\r")) {
+              text = text.replace(/\r\n/g, "\n");
+            }
+
+            // Fence adaptif — file .md yang berisi ``` nggak ngerusak struktur
             const fence = fenceFor(text);
             const lang = f.ext.replace(/^\./, "");
             return `\n// --- ${f.relPath} ---\n${fence}${lang}\n${text}\n${fence}\n`;
@@ -526,6 +546,7 @@ export class ScanCommand extends BaseCommand {
       );
 
       for (const c of contents) writer.write(c);
+      writer.flush();
 
       done += chunk.length;
       writeSpin.text = `Writing ${Math.round(
@@ -533,11 +554,10 @@ export class ScanCommand extends BaseCommand {
       )}%`;
     }
 
-    // 🔥 FIX: await end() biar nggak race sama smartOpenFolder
     await writer.end();
-    writeSpin.succeed(chalk.green(`Saved: ${basename(outPath)}`));
+    writeSpin.succeed(chalk.green(`Saved: generated/${basename(outPath)}`));
 
     this.dim("   📂 Opening output directory...");
-    UtilFunctions.smartOpenFolder(SYSTEM.OUT_DIR);
+    UtilFunctions.smartOpenFolder(outDir);
   }
 }

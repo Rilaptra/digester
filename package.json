@@ -1,6 +1,6 @@
 {
   "name": "@rilaptra/digester",
-  "version": "17.15.1-ai",
+  "version": "17.16.0-ai",
   "description": "High-performance codebase context generator and AI operations toolkit optimized for Bun",
   "module": "dist/index.js",
   "main": "dist/index.js",
@@ -44,6 +44,7 @@
     "codegen": "bun run scripts/generate-registry.ts",
     "build": "bun run codegen && bun build ./src/index.ts --outfile ./dist/index.js --target bun",
     "b": "bun run codegen && bun build ./src/index.ts --outfile ./dist/index.js --target bun",
+    "compile": "bun run codegen && bun build --compile --bytecode ./src/index.ts --outfile dist/digest.exe",
     "dev": "bun run codegen && bun src/index.ts",
     "start": "bun dist/index.js",
     "lint": "biome check --write --unsafe",
@@ -58,7 +59,6 @@
     "@types/bun": "^1.4.1",
     "boxen": "^8.0.1",
     "chalk": "^6.0.0",
-    "cli-table3": "^0.6.5",
     "ora": "^9.4.1"
   }
 }
