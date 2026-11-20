@@ -11,18 +11,18 @@
 
 ## ✨ Features
 
-| Category | Capabilities |
-|----------|-------------|
-| 🤖 **AI Auto-Commit** | Conventional commit messages, changelogs, version bumps, tags & push — all powered by Google Gemini |
-| 🛡️ **Secret Scanner** | Detect potential secret leaks in staged changes *before* they reach the remote |
-| 📂 **Code Scanner** | Digest & analyze codebases with token estimation, file statistics & extension distribution |
-| 🔗 **Dependency Tracer** | Resolve and visualize file import/require dependency graphs |
-| 🌳 **Project Tree** | Beautiful file tree with smart folder icons, colors, and folder summaries |
-| 🔄 **Auto-Build Watcher** | File watcher with native OS audio/visual feedback for instant rebuilds |
-| 🎨 **ANSI Art Generator** | Create gradient ANSI text art from strings or files with custom colors |
-| 🖥️ **Interactive TUI** | Select, MultiSelect, Confirm, AutoComplete, TreeSelect, Editor, SpinNumber, TextPrompt |
-| 📦 **Cross-Platform** | Pre-compiled binaries for Windows, Linux, and macOS (ARM + Intel) |
-| 🚀 **CI/CD** | Automated GitHub Releases & NPM publishing on tag push |
+| Category                  | Capabilities                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| 🤖 **AI Auto-Commit**     | Conventional commit messages, changelogs, version bumps, tags & push — all powered by Google Gemini |
+| 🛡️ **Secret Scanner**     | Detect potential secret leaks in staged changes _before_ they reach the remote                      |
+| 📂 **Code Scanner**       | Digest & analyze codebases with token estimation, file statistics & extension distribution          |
+| 🔗 **Dependency Tracer**  | Resolve and visualize file import/require dependency graphs                                         |
+| 🌳 **Project Tree**       | Beautiful file tree with smart folder icons, colors, and folder summaries                           |
+| 🔄 **Auto-Build Watcher** | File watcher with native OS audio/visual feedback for instant rebuilds                              |
+| 🎨 **ANSI Art Generator** | Create gradient ANSI text art from strings or files with custom colors                              |
+| 🖥️ **Interactive TUI**    | Select, MultiSelect, Confirm, AutoComplete, TreeSelect, Editor, SpinNumber, TextPrompt              |
+| 📦 **Cross-Platform**     | Pre-compiled binaries for Windows, Linux, and macOS (ARM + Intel)                                   |
+| 🚀 **CI/CD**              | Automated GitHub Releases & NPM publishing on tag push                                              |
 
 ---
 
@@ -40,12 +40,12 @@ npm install -g @rilaptra/digester
 
 Download the latest binary for your platform from [Releases](https://github.com/rilaptra/digester/releases):
 
-| Platform | Architecture | File |
-|----------|-------------|------|
-| 🏠 Windows | x64 | `digester-win-x64.exe` |
-| 🐧 Linux | x64 | `digester-linux-x64` |
-| 🍎 macOS | ARM (M1+) | `digester-macos-arm64` |
-| 🍎 macOS | Intel | `digester-macos-x64` |
+| Platform   | Architecture | File                   |
+| ---------- | ------------ | ---------------------- |
+| 🏠 Windows | x64          | `digester-win-x64.exe` |
+| 🐧 Linux   | x64          | `digester-linux-x64`   |
+| 🍎 macOS   | ARM (M1+)    | `digester-macos-arm64` |
+| 🍎 macOS   | Intel        | `digester-macos-x64`   |
 
 ```bash
 # Linux/macOS — make executable and move to PATH
@@ -83,28 +83,28 @@ digest autobuild
 
 ## 📋 Commands
 
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `commit` | `ci` | AI auto-commit with changelog, version bump & tag |
-| `scan` | — | Scan and digest codebase |
-| `check` | `ck` | Scan staged changes for secret leaks |
-| `tree` | — | Display project structure with smart icons & colors |
-| `trace` | — | Trace and visualize file dependency graph |
-| `git` | — | Clone, scan & digest remote Git repositories |
-| `autobuild` | `dev`, `watch`, `live` | Watch files & rebuild with audio/visual feedback |
-| `config` | — | Interactive configuration editor with autocomplete |
-| `set` | — | Manage global settings (model, API key, etc.) |
-| `set-key` | — | Set Google Gemini API key |
-| `set-model` | — | Set AI model |
-| `gen` | — | Scaffold new commands & managers |
-| `src` | `source`, `srccode`, `self` | Scan digester's own source code |
-| `ansi` | `art`, `gradient` | Generate ANSI gradient art from text or file |
-| `open` | — | Open project in VS Code, Explorer, or system editor |
-| `update` | — | Self-update digester via Git |
-| `setup` | — | Initial setup wizard |
-| `help` | — | Show help |
-| `hard-restart` | — | Force complete rebuild & restart |
-| `test` | — | Interactive TUI component demos & tests |
+| Command        | Aliases                     | Description                                         |
+| -------------- | --------------------------- | --------------------------------------------------- |
+| `commit`       | `ci`                        | AI auto-commit with changelog, version bump & tag   |
+| `scan`         | —                           | Scan and digest codebase                            |
+| `check`        | `ck`                        | Scan staged changes for secret leaks                |
+| `tree`         | —                           | Display project structure with smart icons & colors |
+| `trace`        | —                           | Trace and visualize file dependency graph           |
+| `git`          | —                           | Clone, scan & digest remote Git repositories        |
+| `autobuild`    | `dev`, `watch`, `live`      | Watch files & rebuild with audio/visual feedback    |
+| `config`       | —                           | Interactive configuration editor with autocomplete  |
+| `set`          | —                           | Manage global settings (model, API key, etc.)       |
+| `set-key`      | —                           | Set Google Gemini API key                           |
+| `set-model`    | —                           | Set AI model                                        |
+| `gen`          | —                           | Scaffold new commands & managers                    |
+| `src`          | `source`, `srccode`, `self` | Scan digester's own source code                     |
+| `ansi`         | `art`, `gradient`           | Generate ANSI gradient art from text or file        |
+| `open`         | —                           | Open project in VS Code, Explorer, or system editor |
+| `update`       | —                           | Self-update digester via Git                        |
+| `setup`        | —                           | Initial setup wizard                                |
+| `help`         | —                           | Show help                                           |
+| `hard-restart` | —                           | Force complete rebuild & restart                    |
+| `test`         | —                           | Interactive TUI component demos & tests             |
 
 ---
 

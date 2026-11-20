@@ -147,7 +147,10 @@ export class GitManager {
         const tagExitCode = await tagProc.exited;
 
         if (tagExitCode === 0) {
-          generateLog({ type: "success" }, chalk.green(`   🏷️  Tagged v${tag}`));
+          generateLog(
+            { type: "success" },
+            chalk.green(`   🏷️  Tagged v${tag}`),
+          );
         } else {
           generateLog(
             { type: "warn" },
