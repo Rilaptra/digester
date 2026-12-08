@@ -12,6 +12,7 @@ export * from "./hard-restart.js";
 export * from "./help.js";
 export * from "./open.js";
 export * from "./scan.js";
+export * from "./serve.js";
 export * from "./set-key.js";
 export * from "./set-model.js";
 export * from "./set.js";

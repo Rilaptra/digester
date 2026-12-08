@@ -1,7 +1,6 @@
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: <explanation: Static class> */
 
 import { join } from "node:path";
-import { Glob } from "bun";
 import { DEFAULT_CONFIG, SYSTEM } from "../constants/defaults.js";
 import type { AppConfig, AuthConfig } from "../types/index.js";
 
@@ -138,7 +137,7 @@ export class ConfigManager {
     ]);
 
     // Pattern: Cari semua file .ts di dalam folder target, max depth 2
-    const glob = new Glob("**/*.ts");
+    const glob = new Bun.Glob("**/*.ts");
 
     for (const d of dirsToScan) {
       const dirPath = join(targetDir, d);

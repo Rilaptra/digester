@@ -1,5 +1,12 @@
 # Changelog
 
+## [17.18.0-ai] - 2026-12-08
+
+- 🌐 **Universal Web-Standard Core (`@rilaptra/digester/core`)**: Extracted zero-dependency `ScannerCore`, `DependencyTracerCore`, `DigestBuilder` (`ReadableStream<string>` / `toString` / `toBytes`), `MemoryFSAdapter`, `DEFAULT_CONFIG`, pure POSIX path helpers, and `.gitignore` parser (zero `node:*`, `Bun.*`, DOM, or CLI UI dependencies).
+- 🖥️ **Browser & DevTools Console (`@rilaptra/digester/browser`)**: Added `BrowserFSAccessAdapter`, `BrowserFileListAdapter` (`<input webkitdirectory>` fallback), `GitHubFetchAdapter` (`digestGitHub`), `digestPicker` (with Shadow DOM user-gesture overlay on `SecurityError`), `digestFiles`, `digestMemory`, `copyToClipboard`, and `downloadMarkdown`, plus IIFE bundle (`dist/browser/digester.iife.js`).
+- 🔌 **Node.js Fallback Launcher (`bin/digest.mjs`)**: Pure-Node entry launcher (`#!/usr/bin/env node`) that prefers Bun when installed, offers interactive auto-Bun setup or Node.js fallback (`--node` / `DIGESTER_RUNTIME=node`), and polyfills `Bun.*` APIs via `src/utils/runtime.ts` (`dist/index.node.js`).
+- 🌉 **Local Bridge (`digest serve`)**: Added `BridgeServer` (`127.0.0.1`, one-time Bearer token, CORS allowlist, `GET /health`, `POST /api/scan`, `POST /api/digest`) and `serve` command.
+
 ## [17.17.0-ai] - 2026-12-08
 
 - 📦 Upgrade dependencies: boxen 8→9, ora 9→10; replace `@biomejs/biome` & `typescript` with Bun v1.4+ native `bun check` (typecheck) and `bun fmt` (formatter); move `@types/bun` to devDependencies, drop redundant `bun-types`

@@ -1,4 +1,3 @@
-import { color, file, write } from "bun";
 import { BaseCommand } from "../core/BaseCommand.js";
 
 interface AnsiConfig {
@@ -84,7 +83,7 @@ export class AnsiCommand extends BaseCommand {
       }
     } else if (inputFilePath) {
       // confirm file exists
-      const f = file(inputFilePath);
+      const f = Bun.file(inputFilePath);
       if (!(await f.exists())) {
         this.error(`Input file not found: ${inputFilePath}`);
         return;
@@ -96,7 +95,7 @@ export class AnsiCommand extends BaseCommand {
 
     // Safety check for empty text
     if (!text.trim()) {
-      const f = file(inputFilePath || "");
+      const f = Bun.file(inputFilePath || "");
       if (inputFilePath && (await f.exists())) {
         text = await f.text();
       } else {
@@ -139,8 +138,8 @@ export class AnsiCommand extends BaseCommand {
     let c1: { r: number; g: number; b: number };
     let c2: { r: number; g: number; b: number };
     try {
-      c1 = this.parseColor(color(config.from, "rgb") || "");
-      c2 = this.parseColor(color(config.to, "rgb") || "");
+      c1 = this.parseColor(Bun.color(config.from, "rgb") || "");
+      c2 = this.parseColor(Bun.color(config.to, "rgb") || "");
     } catch {
       loader.fail(
         "❌ Invalid Colors provided. Please use Hex codes (e.g. #ff0000) or standard names.",
@@ -180,7 +179,7 @@ export class AnsiCommand extends BaseCommand {
         };
 
         // Get ANSI Code
-        const ansi = color(rgbObj, "ansi");
+        const ansi = Bun.color(rgbObj, "ansi");
 
         // Append
         lineResult += `${ansi}${char}`;
@@ -198,7 +197,7 @@ export class AnsiCommand extends BaseCommand {
     // 4. Save to File
     loader.text = "💾 Saving to file...";
     try {
-      await write(config.output, outputBuffer.join("\n"));
+      await Bun.write(config.output, outputBuffer.join("\n"));
       loader.succeed(`✅ Saved Raw ANSI string to: ${config.output}`);
       this.info(`ℹ️  View it using: cat ${config.output}`);
       this.dim(

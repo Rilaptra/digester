@@ -1,6 +1,7 @@
 node_modules
 generated
-bin
+bin/*
+!bin/digest.mjs
 .env
 .DS_Store
 auth.config.json

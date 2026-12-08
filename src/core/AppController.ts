@@ -20,10 +20,13 @@ export class AppController {
 
     // 🆙 --version / -v: langsung print & keluar, tanpa health check
     if (commandName === "--version" || commandName === "-v") {
+      const runtimeLabel = process.versions.bun
+        ? `bun ${Bun.version ?? "unknown"}`
+        : `node ${process.versions.node}`;
       generateLog(
         { type: "info", raw: true },
         chalk.bold(`digester v${SYSTEM.VERSION}`) +
-          chalk.dim(` (bun ${Bun.version ?? "unknown"})`),
+          chalk.dim(` (${runtimeLabel})`),
       );
       return;
     }

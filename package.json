@@ -1,6 +1,6 @@
 {
   "name": "@rilaptra/digester",
-  "version": "17.17.0-ai",
+  "version": "17.18.0-ai",
   "engines": {
     "bun": ">=1.2.0"
   },
@@ -9,12 +9,22 @@
   "main": "dist/index.js",
   "type": "module",
   "bin": {
-    "digest": "dist/index.js",
-    "prompter": "dist/index.js"
+    "digest": "bin/digest.mjs",
+    "prompter": "bin/digest.mjs"
   },
   "files": [
+    "bin",
     "dist"
   ],
+  "exports": {
+    ".": {
+      "bun": "./dist/index.js",
+      "browser": "./dist/browser/index.js",
+      "default": "./dist/core/index.js"
+    },
+    "./core": "./dist/core/index.js",
+    "./browser": "./dist/browser/index.js"
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -44,7 +54,7 @@
   "homepage": "https://github.com/Rilaptra/digester#readme",
   "scripts": {
     "codegen": "bun run scripts/generate-registry.ts",
-    "build": "bun run codegen && bun build ./src/index.ts --outfile ./dist/index.js --target bun",
+    "build": "bun run codegen && bun build ./src/index.ts --outfile ./dist/index.js --target bun && bun build ./src/index.ts --outfile ./dist/index.node.js --target node && bun build ./src/core/index.ts --outfile ./dist/core/index.js --target browser && bun build ./src/browser/index.ts --outfile ./dist/browser/index.js --target browser && bun build ./src/browser/iife.ts --outfile ./dist/browser/digester.iife.js --target browser --format iife",
     "b": "bun run build",
     "compile": "bun run codegen && bun build --compile --bytecode ./src/index.ts --outfile dist/digest.exe",
     "dev": "bun run codegen && bun src/index.ts",

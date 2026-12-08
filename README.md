@@ -1,6 +1,6 @@
 # digester
 
-![Version](https://img.shields.io/badge/Version-17.17.0--ai-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-17.18.0--ai-blue?style=for-the-badge)
 
 > AI-powered CLI toolkit for automated commits, code scanning, dependency tracing, and developer workflow automation. Built with [Bun](https://bun.sh) ⚡
 
@@ -78,6 +78,62 @@ digest autobuild
 ```
 
 > **Note:** The CLI can be invoked as `digest` or `prompter` (backward-compatible alias).
+
+---
+
+## 🌐 Universal, Browser & Node.js Modes
+
+### Node.js Fallback & Auto-Bun Setup
+
+`bin/digest.mjs` works out of the box with `npx @rilaptra/digester` or `npm i -g @rilaptra/digester`:
+
+- Automatically delegates to **Bun** when available for maximum speed.
+- If Bun is missing in an interactive terminal, prompts to either auto-install Bun or run directly on **Node.js**.
+- Pass `--node` or set `DIGESTER_RUNTIME=node` to skip the prompt and run on Node.js immediately.
+
+### Browser DevTools Console One-Liner
+
+```js
+const d = await import("https://esm.sh/@rilaptra/digester/browser");
+
+// Pick a local folder (File System Access API + webkitdirectory fallback)
+const res = await d.digestPicker({ copy: true });
+
+// Or digest any public GitHub repo directly from a browser tab
+const gh = await d.digestGitHub("https://github.com/Rilaptra/digester", {
+  branch: "main",
+  copy: true,
+});
+```
+
+### Universal Core (`@rilaptra/digester/core`)
+
+Zero-dependency Web-standard engine for **Browser, Cloudflare Workers, Deno, Node, and Bun**:
+
+```ts
+import {
+  ScannerCore,
+  DigestBuilder,
+  MemoryFSAdapter,
+  DEFAULT_CONFIG,
+} from "@rilaptra/digester/core";
+
+const fs = new MemoryFSAdapter({ "src/index.ts": "export const hi = 1;\n" });
+const stats = await ScannerCore.run(fs, DEFAULT_CONFIG);
+const markdown = await DigestBuilder.toString({
+  fs,
+  files: stats.files,
+  header: "# Digest\n",
+});
+```
+
+### Local Bridge (`digest serve`)
+
+Expose local scanning/digesting to a browser UI or DevTools over `127.0.0.1` with one-time Bearer token auth:
+
+```bash
+digest serve --port 4789 --origin http://localhost:3000
+```
 
 ---
 
