@@ -44,20 +44,18 @@ jobs:
         run: bun dist/index.js --version
 
       # ═══════════════════════════════════════════
-      # 📦 1. PUBLISH KE NPM (npmjs.com)
+      # 📦 1. PUBLISH KE NPM (npmjs.com via OIDC Trusted Publishing)
       # ═══════════════════════════════════════════
-      - name: 🔑 Auth NPM
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NPM_TOKEN" ]; then
-            echo "::error::Secret NPM_TOKEN kosong/hilang. Granular token npm expired max 90 hari — refresh di repo Settings → Secrets → Actions."
-            exit 1
-          fi
-          echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" > ~/.npmrc
+      - name: 🟢 Setup Node.js (for npm OIDC)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
-      - name: 🚀 Publish NPM
-        run: npm publish --access public --provenance
+      - name: ⬆️ Ensure npm >= 11.5.1 (OIDC support)
+        run: npm install -g npm@latest
+
+      - name: 🚀 Publish NPM (Trusted Publishing)
+        run: npm publish --access public --tag latest
 
       # --- 🏗️ COMPILE STEP (Cross-Platform) ---
 
@@ -97,4 +95,4 @@ jobs:
       - name: 🚀 Publish GitHub Packages
         continue-on-error: true
         # Pake flag --registry biar dia nge-push ke server GitHub, bukan NPM lagi
-        run: npm publish --registry=https://npm.pkg.github.com/
+        run: npm publish --registry=https://npm.pkg.github.com/ --tag latest
