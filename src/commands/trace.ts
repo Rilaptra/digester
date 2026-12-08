@@ -1,15 +1,15 @@
 /** biome-ignore-all lint/suspicious/noControlCharactersInRegex: <explanation: Biome> */
-import { basename, join, relative } from "node:path"; // Import basename explicit
+import { basename, extname, relative } from "node:path";
 import chalk from "chalk";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { DependencyTracer } from "../core/DependencyTracer.js";
 import { ConfigManager } from "../managers/ConfigManager.js";
 import type { ScanStats } from "../types/index.js";
+import { buildStatsTable, writeDigestFile } from "../utils/digest.js";
 import { promptFileExplorer } from "../utils/explorer.js";
 import * as Utils from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
-import { Table } from "../utils/table.js";
 
 export class TraceCommand extends BaseCommand {
   public name = "trace";
@@ -25,9 +25,9 @@ export class TraceCommand extends BaseCommand {
     // 1. Interactive File Explorer if no arg provided
     if (!entryFile) {
       this.info("Select the entry point file (e.g., src/index.ts):");
-      const selected = await promptFileExplorer(cwd, cwd); // Start browsing from CWD
+      const selected = await promptFileExplorer(cwd, cwd);
 
-      if (!selected) {
+      if (!selected || Array.isArray(selected)) {
         this.warn("Operation cancelled.");
         return;
       }
@@ -87,7 +87,7 @@ export class TraceCommand extends BaseCommand {
       skippedSize: 0,
       totalSize: 0,
       extStats: {},
-      duration: "0",
+      duration: 0,
     };
 
     const start = performance.now();
@@ -97,7 +97,7 @@ export class TraceCommand extends BaseCommand {
 
     for (const fullPath of sortedPaths) {
       const relPath = relative(root, fullPath).replace(/\\/g, "/"); // Path relative terhadap targetRoot
-      const filename = fullPath.split("/").pop() || "";
+      const filename = basename(fullPath); // 🔥 FIX: Windows pakai backslash, split("/") tidak reliable
 
       if (config.ignoredPatterns.has(filename)) continue;
 
@@ -111,15 +111,13 @@ export class TraceCommand extends BaseCommand {
           continue;
         }
 
-        const ext = filename.includes(".")
-          ? `.${filename.split(".").pop()}`
-          : "";
+        const ext = extname(filename);
 
         stats.files.push({
           path: fullPath,
           relPath: relPath,
           size,
-          ext: ext.replace(".", "") || "txt",
+          ext,
         });
 
         stats.totalSize += size;
@@ -134,7 +132,7 @@ export class TraceCommand extends BaseCommand {
       } catch {}
     }
 
-    stats.duration = (performance.now() - start).toFixed(0);
+    stats.duration = performance.now() - start;
     processSpinner.succeed("Digest ready.");
 
     this.displayReport(stats);
@@ -143,16 +141,7 @@ export class TraceCommand extends BaseCommand {
 
   private displayReport(stats: ScanStats) {
     generateLog({ type: "info", raw: true }, "");
-    const table = new Table({
-      head: [chalk.white("Metric"), chalk.white("Value")],
-      colWidths: [20, 35],
-    });
-    table.push(
-      [chalk.cyan("Traced Files"), stats.files.length],
-      [chalk.yellow("Context Size"), Utils.formatSize(stats.totalSize)],
-      [chalk.magenta("Est. Tokens"), Utils.estimateTokens(stats.totalSize)],
-    );
-    generateLog({ type: "info", raw: true }, table.toString());
+    generateLog({ type: "info", raw: true }, buildStatsTable(stats, false));
   }
 
   private async writeOutput(
@@ -162,46 +151,21 @@ export class TraceCommand extends BaseCommand {
   ) {
     const outDir = SYSTEM.getOutDir(targetRoot);
     const safeLabel = entryLabel.replace(/[/\\]/g, "-");
-    const outPath = join(outDir, `DIGEST_TRACE_${safeLabel}_${Date.now()}.md`);
-
-    if (!(await Bun.file(outDir).exists())) {
-      const { mkdir } = await import("node:fs/promises");
-      await mkdir(outDir, { recursive: true });
-    }
-
-    // ⚡ NATIVE BUN: Bersihkan kode ANSI dengan Bun.stripANSI (jauh lebih cepat dari regex)
-    const cleanTree = stats.tree.map((line) => Bun.stripANSI(line)).join("\n");
-
-    const writer = Bun.file(outPath).writer();
-
-    writer.write(
-      `# Dependency Trace: ${entryLabel}\n\n` +
-        `> **Method:** Recursive Import Trace\n` +
-        `> **Entry Point:** \`${entryLabel}\`\n\n` +
-        `## Graph Structure\n\`\`\`\n${cleanTree}\n\`\`\`\n\n`,
-    );
-
     const writeSpin = this.spinner("Writing digest...");
 
-    for (const f of stats.files) {
-      try {
-        const bunFile = Bun.file(f.path);
-        // ⚡ NATIVE BUN: cek binary 1024 bytes pertama
-        const head = await bunFile.slice(0, 1024).bytes();
-        if (head.includes(0)) {
-          writer.write(`\n// --- ${f.relPath} (Skipped: binary file) ---\n`);
-          continue;
-        }
+    const outPath = await writeDigestFile({
+      outDir,
+      fileName: `DIGEST_TRACE_${safeLabel}_${Date.now()}.md`,
+      header:
+        `# Dependency Trace: ${entryLabel}\n\n` +
+        `> **Method:** Recursive Import Trace\n` +
+        `> **Entry Point:** \`${entryLabel}\`\n\n` +
+        `## Graph Structure\n\`\`\`\n${stats.tree
+          .map((line) => Bun.stripANSI(line))
+          .join("\n")}\n\`\`\`\n\n`,
+      files: stats.files,
+    });
 
-        let text = await bunFile.text();
-        if (text.includes("\r")) text = text.replace(/\r\n/g, "\n");
-        writer.write(
-          `\n// --- ${f.relPath} ---\n\`\`\`${f.ext}\n${text}\n\`\`\`\n`,
-        );
-      } catch {}
-    }
-
-    await writer.end();
     writeSpin.succeed(chalk.green(`Saved: generated/${basename(outPath)}`));
 
     Utils.openFile(outDir);

@@ -1,5 +1,4 @@
-import { existsSync } from "node:fs";
-import { basename, isAbsolute, join, relative } from "node:path";
+import { basename, isAbsolute, relative } from "node:path";
 import chalk from "chalk";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
@@ -11,21 +10,13 @@ import type {
   ScanStats,
   TreeIgnoreMode,
 } from "../types/index.js";
+import {
+  buildStatsTable,
+  renderExtDistribution,
+  writeDigestFile,
+} from "../utils/digest.js";
 import * as UtilFunctions from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
-import { Table } from "../utils/table.js";
-
-/**
- * 🔥 FIX NESTED FENCE: fence harus SELALU lebih panjang dari run
- * backtick terpanjang di dalam file. .md berisi ``` jadi aman.
- */
-function fenceFor(text: string): string {
-  let max = 2;
-  for (const m of text.matchAll(/`+/g)) {
-    if (m[0].length > max) max = m[0].length;
-  }
-  return "`".repeat(Math.max(3, max + 1));
-}
 
 export class ScanCommand extends BaseCommand {
   public name = "scan";
@@ -284,7 +275,7 @@ export class ScanCommand extends BaseCommand {
       targetRoot || (await UtilFunctions.findProjectRoot(process.cwd()));
     const projectName = await this.getProjectName(root);
 
-    this.log(chalk.cyan(`\n⚡ PROMPTER v${SYSTEM.VERSION}`));
+    this.log(chalk.cyan(`\n⚡ DIGESTER v${SYSTEM.VERSION}`));
     this.dim(`   Project: ${chalk.bold(projectName)}`);
 
     const spinner = this.spinner(
@@ -358,7 +349,7 @@ export class ScanCommand extends BaseCommand {
     const projectName = await this.getProjectName(projectRoot);
     const rootConfig = await ConfigManager.load(projectRoot);
 
-    this.log(chalk.cyan(`\n⚡ PROMPTER v${SYSTEM.VERSION}`));
+    this.log(chalk.cyan(`\n⚡ DIGESTER v${SYSTEM.VERSION}`));
     this.dim(`   Project: ${chalk.bold(projectName)}`);
     this.dim(`   Root:    ${chalk.dim(projectRoot)}`);
 
@@ -407,7 +398,9 @@ export class ScanCommand extends BaseCommand {
       aggregatedStats.skippedCount += stats.skippedCount;
       aggregatedStats.skippedSize += stats.skippedSize;
       aggregatedStats.totalSize += stats.totalSize;
-      aggregatedStats.forceIncludedCount += stats.forceIncludedCount || 0;
+      aggregatedStats.forceIncludedCount =
+        (aggregatedStats.forceIncludedCount ?? 0) +
+        (stats.forceIncludedCount || 0);
 
       for (const [ext, data] of Object.entries(stats.extStats)) {
         if (!aggregatedStats.extStats[ext]) {
@@ -443,47 +436,8 @@ export class ScanCommand extends BaseCommand {
 
   private displayReport(stats: ScanStats) {
     generateLog({ type: "info", raw: true }, "");
-    const table = new Table({
-      head: [chalk.white("Metric"), chalk.white("Value")],
-      colWidths: [20, 35],
-    });
-    table.push(
-      [chalk.cyan("Total Files"), stats.files.length],
-      [chalk.yellow("Context Size"), UtilFunctions.formatSize(stats.totalSize)],
-      [
-        chalk.magenta("Est. Tokens"),
-        UtilFunctions.estimateTokens(stats.totalSize),
-      ],
-      [
-        chalk.red("Skipped"),
-        `${stats.skippedCount} files (${UtilFunctions.formatSize(
-          stats.skippedSize,
-        )})`,
-      ],
-      [chalk.dim("Duration"), `${stats.duration.toFixed(0)} ms`],
-    );
-    generateLog({ type: "info", raw: true }, table.toString());
-
-    if (Object.keys(stats.extStats).length > 0) {
-      generateLog(
-        { type: "info", raw: true },
-        `\n${chalk.dim("Distribution:")}`,
-      );
-      Object.entries(stats.extStats)
-        .sort((a, b) => b[1].size - a[1].size)
-        .slice(0, 5)
-        .forEach(([ext, d]) => {
-          const pct = ((d.size / stats.totalSize) * 100).toFixed(1);
-          generateLog(
-            { type: "info", raw: true },
-            `  ${chalk.cyan(ext.padEnd(8))} : ${d.count
-              .toString()
-              .padEnd(5)} files | ${chalk.yellow(
-              UtilFunctions.formatSize(d.size),
-            )} (${pct}%)`,
-          );
-        });
-    }
+    generateLog({ type: "info", raw: true }, buildStatsTable(stats, true));
+    renderExtDistribution(stats);
     generateLog({ type: "info", raw: true }, "");
   }
 
@@ -494,67 +448,18 @@ export class ScanCommand extends BaseCommand {
     targetRoot?: string,
   ) {
     const outDir = SYSTEM.getOutDir(targetRoot);
-    const outPath = join(
+    const writeSpin = this.spinner("Writing to disk...");
+
+    const outPath = await writeDigestFile({
       outDir,
-      `DIGEST_${projectName}${label ? `_${label}` : ""}_${Date.now()}.md`,
-    );
-
-    if (!(await Bun.file(outDir).exists())) {
-      const fs = await import("node:fs/promises");
-      if (!existsSync(outDir)) await fs.mkdir(outDir, { recursive: true });
-    }
-
-    const writer = Bun.file(outPath).writer({
-      highWaterMark: SYSTEM.CHUNK_SIZE,
+      fileName: `DIGEST_${projectName}${label ? `_${label}` : ""}_${Date.now()}.md`,
+      header: `# Project Digest: ${projectName}${label ? ` (${label})` : ""}\n\n## Structure\n\`\`\`\n${stats.tree.join("\n")}\n\`\`\`\n\n## Code Content\n`,
+      files: stats.files,
+      onProgress: (done, total) => {
+        writeSpin.text = `Writing ${Math.round((done / Math.max(total, 1)) * 100)}%`;
+      },
     });
 
-    writer.write(
-      `# Project Digest: ${projectName}${label ? ` (${label})` : ""}\n\n## Structure\n\`\`\`\n${stats.tree.join("\n")}\n\`\`\`\n\n## Code Content\n`,
-    );
-
-    const writeSpin = this.spinner("Writing to disk...");
-    let done = 0;
-
-    for (let i = 0; i < stats.files.length; i += SYSTEM.CONCURRENCY) {
-      const chunk = stats.files.slice(i, i + SYSTEM.CONCURRENCY);
-
-      const contents = await Promise.all(
-        chunk.map(async (f) => {
-          try {
-            const bunFile = Bun.file(f.path);
-            // ⚡ NATIVE BUN FAST BINARY GUARD: cek 1024 bytes pertama dengan zero-copy bytes()
-            const head = await bunFile.slice(0, 1024).bytes();
-            if (head.includes(0)) {
-              return `\n// --- ${f.relPath} (Skipped: binary file) ---\n`;
-            }
-
-            let text = await bunFile.text();
-
-            // Normalisasi CRLF (Windows) → LF (hemat token)
-            if (text.includes("\r")) {
-              text = text.replace(/\r\n/g, "\n");
-            }
-
-            // Fence adaptif — file .md yang berisi ``` nggak ngerusak struktur
-            const fence = fenceFor(text);
-            const lang = f.ext.replace(/^\./, "");
-            return `\n// --- ${f.relPath} ---\n${fence}${lang}\n${text}\n${fence}\n`;
-          } catch {
-            return `\n// --- ${f.relPath} (Error Reading File) ---\n`;
-          }
-        }),
-      );
-
-      for (const c of contents) writer.write(c);
-      writer.flush();
-
-      done += chunk.length;
-      writeSpin.text = `Writing ${Math.round(
-        (done / stats.files.length) * 100,
-      )}%`;
-    }
-
-    await writer.end();
     writeSpin.succeed(chalk.green(`Saved: generated/${basename(outPath)}`));
 
     this.dim("   📂 Opening output directory...");

@@ -30,7 +30,7 @@ export class HelpCommand extends BaseCommand {
           "Rilaptra",
         )}`,
       ),
-      "Prompter CLI",
+      "Digester CLI",
     );
 
     const table = new Table({
@@ -44,7 +44,9 @@ export class HelpCommand extends BaseCommand {
     });
 
     if (loader) {
-      const commands: BaseCommand[] = loader.getAllCommands();
+      const commands: BaseCommand[] = loader
+        .getAllCommands()
+        .sort((a, b) => a.name.localeCompare(b.name));
       commands.forEach((cmd) => {
         table.push([
           chalk.bold(cmd.name),
@@ -52,15 +54,13 @@ export class HelpCommand extends BaseCommand {
           chalk.dim(cmd.aliases.join(", ")),
         ]);
       });
-      // Add manual entry for 'scan' if it's treated specially as default,
-      // but ideally we make ScanCommand have name '.' or 'scan'
-
-      // If we haven't migrated everything, prompt user might be confused.
-      // But assuming we will migrate all.
     } else {
       table.push(["...", "Commands not loaded."]);
     }
 
     this.log(table.toString());
+    this.dim(
+      "Run 'digest <command>', 'digest <path>' to scan a folder, or 'digest --version'.",
+    );
   }
 }

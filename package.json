@@ -1,10 +1,12 @@
 {
   "name": "@rilaptra/digester",
-  "version": "17.16.1-ai",
+  "version": "17.17.0-ai",
+  "engines": {
+    "bun": ">=1.2.0"
+  },
   "description": "High-performance codebase context generator and AI operations toolkit optimized for Bun",
   "module": "dist/index.js",
   "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "type": "module",
   "bin": {
     "digest": "dist/index.js",
@@ -43,22 +45,25 @@
   "scripts": {
     "codegen": "bun run scripts/generate-registry.ts",
     "build": "bun run codegen && bun build ./src/index.ts --outfile ./dist/index.js --target bun",
-    "b": "bun run codegen && bun build ./src/index.ts --outfile ./dist/index.js --target bun",
+    "b": "bun run build",
     "compile": "bun run codegen && bun build --compile --bytecode ./src/index.ts --outfile dist/digest.exe",
     "dev": "bun run codegen && bun src/index.ts",
     "start": "bun dist/index.js",
-    "lint": "biome check --write --unsafe",
-    "setup": "bun run build && bun src/index.ts setup"
+    "typecheck": "bun check --no-script",
+    "fmt": "bun fmt",
+    "fmt:check": "bun fmt --check",
+    "test": "bun test",
+    "check": "bun run typecheck && bun run fmt:check && bun test",
+    "setup": "bun run build && bun src/index.ts setup",
+    "prepublishOnly": "bun run build"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.12",
-    "bun-types": "^1.4.5"
+    "@types/bun": "^1.4.5"
   },
   "dependencies": {
     "@rilaptra/tui": "^1.0.0",
-    "@types/bun": "^1.4.5",
-    "boxen": "^8.0.1",
+    "boxen": "^9.0.0",
     "chalk": "^6.0.1",
-    "ora": "^9.4.1"
+    "ora": "^10.0.0"
   }
 }

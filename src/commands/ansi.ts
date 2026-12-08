@@ -134,12 +134,14 @@ export class AnsiCommand extends BaseCommand {
     const loader = this.spinner("🎨 Parsing colors and preparing render...");
 
     // 1. Parsing Colors
-    // Bun's color() function can return null/undefined if invalid
-    // convert from 'rgb(255, 0, 0)' to {r: 255, g: 0, b: 0}
-    const c1 = this.parseColor(color(config.from, "rgb") || "");
-    const c2 = this.parseColor(color(config.to, "rgb") || "");
-
-    if (!c1 || !c2) {
+    // Bun's color() converts hex/nama warna → 'rgb(r, g, b)';
+    // kalau input invalid, parseColor melempar Error — tangkap di sini.
+    let c1: { r: number; g: number; b: number };
+    let c2: { r: number; g: number; b: number };
+    try {
+      c1 = this.parseColor(color(config.from, "rgb") || "");
+      c2 = this.parseColor(color(config.to, "rgb") || "");
+    } catch {
       loader.fail(
         "❌ Invalid Colors provided. Please use Hex codes (e.g. #ff0000) or standard names.",
       );

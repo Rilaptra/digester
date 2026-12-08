@@ -1,6 +1,6 @@
 # digester
 
-![Version](https://img.shields.io/badge/Version-17.16.0--ai-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-17.17.0--ai-blue?style=for-the-badge)
 
 > AI-powered CLI toolkit for automated commits, code scanning, dependency tracing, and developer workflow automation. Built with [Bun](https://bun.sh) ⚡
 
@@ -81,36 +81,38 @@ digest autobuild
 
 ---
 
-## 📋 Commands
+## 🎮 Commands Reference
 
-| Command        | Aliases                     | Description                                         |
-| -------------- | --------------------------- | --------------------------------------------------- |
-| `commit`       | `ci`                        | AI auto-commit with changelog, version bump & tag   |
-| `scan`         | —                           | Scan and digest codebase                            |
-| `check`        | `ck`                        | Scan staged changes for secret leaks                |
-| `tree`         | —                           | Display project structure with smart icons & colors |
-| `trace`        | —                           | Trace and visualize file dependency graph           |
-| `git`          | —                           | Clone, scan & digest remote Git repositories        |
-| `autobuild`    | `dev`, `watch`, `live`      | Watch files & rebuild with audio/visual feedback    |
-| `config`       | —                           | Interactive configuration editor with autocomplete  |
-| `set`          | —                           | Manage global settings (model, API key, etc.)       |
-| `set-key`      | —                           | Set Google Gemini API key                           |
-| `set-model`    | —                           | Set AI model                                        |
-| `gen`          | —                           | Scaffold new commands & managers                    |
-| `src`          | `source`, `srccode`, `self` | Scan digester's own source code                     |
-| `ansi`         | `art`, `gradient`           | Generate ANSI gradient art from text or file        |
-| `open`         | —                           | Open project in VS Code, Explorer, or system editor |
-| `update`       | —                           | Self-update digester via Git                        |
-| `setup`        | —                           | Initial setup wizard                                |
-| `help`         | —                           | Show help                                           |
-| `hard-restart` | —                           | Force complete rebuild & restart                    |
-| `test`         | —                           | Interactive TUI component demos & tests             |
+<!-- Table ini auto-update oleh `digest commit self` (GitManager.updateReadmeCommands) -->
+
+| Command        | Alias                                              | Description                                               |
+| -------------- | -------------------------------------------------- | --------------------------------------------------------- |
+| `ansi`         | `art`, `gradient`                                  | Generate raw ANSI gradient art files from text or files   |
+| `autobuild`    | `dev`, `watch`, `live`                             | Watch files & rebuild with audio/visual feedback          |
+| `check`        | `ck`                                               | Scan staged changes for secret leaks                      |
+| `commit`       | `ci`                                               | AI auto-commit with changelog, version bump & tag         |
+| `config`       | `init`                                             | Generate or interactively edit configuration file         |
+| `demo`         | `test-notify`, `tui`                               | Stress test for advanced OS native notifications          |
+| `gen`          | `create`, `scaffold`, `new`                        | Scaffold new commands & managers                          |
+| `git`          | `clone`, `remote`                                  | Clone, scan & digest remote Git repositories              |
+| `hard-restart` | `restart`, `res`, `hr`, `r`, `rebuild`, `rb`, `f5` | Force complete rebuild & restart                          |
+| `help`         | `h`, `-h`, `--help`                                | Show help                                                 |
+| `open`         | `o`                                                | Open project in VS Code, Explorer, or system editor       |
+| `scan`         | `.`, `run`                                         | Scan and digest codebase (AI Copilot: direct file select) |
+| `set`          | `config-set`, `settings`, `s`                      | Manage global settings (model, API key, etc.)             |
+| `set-key`      | `auth`                                             | Set Google Gemini API key                                 |
+| `set-model`    | `model`                                            | Set AI model                                              |
+| `setup`        | —                                                  | Install `digest` shim to system PATH (Windows only)       |
+| `source`       | `srccode`, `self`                                  | Scan digester's own source code                           |
+| `trace`        | `deps`, `graph`                                    | Trace and visualize file dependency graph                 |
+| `tree`         | `t`                                                | Display project structure with smart icons & colors       |
+| `update`       | `upgrade`, `self-update`                           | Self-update digester via Git                              |
 
 ---
 
 ## ⚙️ Configuration
 
-Digester stores configuration in `auth.config.json` for API keys and model preferences.
+Digester stores global auth configuration in `bin/auth.config.json` (API key & model) and per-project settings in `prompter.config.json`.
 
 ```bash
 # Interactive config editor (with autocomplete support)
@@ -136,10 +138,10 @@ src/
 │   ├── AppController  # Application lifecycle controller
 │   ├── BaseCommand    # Base class with prompt utilities, spinners, TUI helpers
 │   ├── CommandLoader  # Static command loading from generated registry
-│   ├── Scanner        # File scanning engine with ignore/force-include logic
-│   └── DependencyTracer # Import/require graph resolver
+│   ├── Scanner        # File scanning engine with ignore/force-include + sensitive-file guard
+│   └── DependencyTracer # Import/require graph resolver (root-contained)
 ├── managers/
-│   ├── AIManager      # Google Gemini API integration
+│   ├── AIManager      # Google Gemini API integration (header auth, timeouts, JSON validation)
 │   ├── ConfigManager  # Configuration read/write with persistence
 │   ├── GitManager     # Git operations (diff, init, remote, tag, push)
 │   └── SystemManager  # System health checks & metadata caching
@@ -147,19 +149,15 @@ src/
 ├── types/             # TypeScript type definitions
 └── utils/
     ├── logger         # Zero-allocation centralized logger
+    ├── digest         # Shared digest writer (adaptive fences, binary guard, stats tables)
     ├── filesystem     # File system utilities
-    ├── formatting     # Token estimation & text formatting
-    ├── explorer       # File explorer (TreeSelect-based)
-    └── tui/           # Interactive TUI components
-        ├── Select         # Grid-based selection menu
-        ├── MultiSelect    # Multi-option grid selector
-        ├── Confirm        # Boolean prompt
-        ├── TextPrompt     # Text input with validation
-        ├── AutoComplete   # Fuzzy & prefix suggestion input
-        ├── Editor         # Full editor with resize & history
-        ├── SpinNumber     # Numeric spinner
-        └── TreeSelect     # Interactive file tree navigation
+    ├── formatting     # Token estimation & ANSI-aware text formatting
+    ├── hashing        # Native Bun rapidhash/crc32 helpers
+    ├── table          # Zero-dependency CLI table renderer
+    └── explorer       # File explorer (TreeSelect-based)
 ```
+
+> 🎨 Interactive TUI components (Select, MultiSelect, Confirm, AutoComplete, TreeSelect, Editor, SpinNumber, TextPrompt, CommandPalette, ProgressBar, Notification) live in the companion package [@rilaptra/tui](https://github.com/Rilaptra/tui).
 
 ### Design Principles
 
@@ -167,6 +165,7 @@ src/
 - **Zero-Allocation Logger** — Centralized `generateLog()` replaces all `console.*` calls for performance
 - **Native Feedback** — Audio/visual build feedback using OS-native commands (no external deps)
 - **Force-Include Logic** — Scanner's `forceInclude` bypasses ignore patterns for specific files/folders
+- **Sensitive-File Guard** — `.env*`, keys, and credential files never enter digests unless explicitly force-included
 
 ---
 
@@ -187,8 +186,12 @@ bun run dev
 # or
 digest autobuild
 
-# Lint & Format
-bunx biome check --apply .
+# Typecheck, format & tests (Bun native)
+bun run typecheck     # bun check --no-script
+bun run fmt:check     # bun fmt --check (read-only)
+bun run fmt           # bun fmt (autofix)
+bun test              # bun test suite
+bun run check         # all of the above
 ```
 
 ### Adding a New Command

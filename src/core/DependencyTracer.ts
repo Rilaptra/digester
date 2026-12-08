@@ -5,7 +5,7 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: <explanation: Biome> */
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: <explanation: Biome> */
 import { stat } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { existsSync } from "node:fs";
 
 /**
@@ -49,15 +49,14 @@ export class DependencyTracer {
           const resolved = await this.resolveModule(imp, dirname(current));
 
           if (resolved) {
-            // Security: Only trace files INSIDE the project root
-            // and avoid node_modules (unless you want to trace them too, usually no)
-            if (
-              resolved.startsWith(absRoot) &&
-              !resolved.includes("node_modules")
-            ) {
-              if (!visited.has(resolved)) {
-                queue.push(resolved);
-              }
+            // 🛡️ Security: pakai relative() yang path-aware (case/sep Windows),
+            // bukan startsWith yang bisa dipalsukan dengan nama folder serupa
+            const rel = relative(absRoot, resolved);
+            if (rel.startsWith("..") || isAbsolute(rel)) continue;
+            // Security: avoid node_modules
+            if (rel.split(/[\\/]/).includes("node_modules")) continue;
+            if (!visited.has(resolved)) {
+              queue.push(resolved);
             }
           }
         }

@@ -28,7 +28,7 @@ export class HardRestartCommand extends BaseCommand {
       this.success("✔ Rebuilt");
     } catch (error) {
       this.error("Failed to rebuild");
-      generateLog({ type: "error", raw: true }, error);
+      generateLog({ type: "error", raw: true }, (error as Error).message);
     }
   }
 }

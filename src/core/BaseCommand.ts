@@ -176,14 +176,7 @@ export abstract class BaseCommand {
    * Prompts the user with a Yes/No question.
    *
    * @param {string} question - The question to ask.
-   * @returns {Promise<boolean>} True for Yes, False for No.
-   * @protected
-   */
-  /**
-   * Prompts the user with a Yes/No question.
-   *
-   * @param {string} question - The question to ask.
-   * @param {boolean} [initialValue=true] - Initial selection (default: false/No).
+   * @param {boolean} [initialValue=true] - Initial selection (default: true/Yes).
    * @returns {Promise<boolean>} True for Yes, False for No.
    * @protected
    */

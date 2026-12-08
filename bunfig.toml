@@ -1,2 +1,6 @@
 [webview]
 backend.path = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+
+[fmt]
+# printWidth = 100
+# semi = false

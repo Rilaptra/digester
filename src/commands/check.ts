@@ -42,25 +42,22 @@ export class CheckCommand extends BaseCommand {
     spinner.text = "AI is scanning for secrets...";
 
     try {
-      const result = await AIManager.generateCommitDetails(diff, auth);
+      // 🛡️ Dedicated secret scan — prompt fokus, bukan generate commit penuh
+      const result = await AIManager.scanSecrets(diff, auth);
       spinner.stop();
 
-      if (result.checkResult) {
-        if (result.checkResult.isSafe) {
-          this.success("✅ No secrets detected. Changes look safe to commit.");
-        } else {
-          generateLog(
-            { type: "warn", raw: true },
-            chalk.bgRed.white.bold("\n 🛡️  SECURITY WARNING "),
-          );
-          generateLog(
-            { type: "warn", raw: true },
-            `   ${chalk.red(result.checkResult.message)}\n`,
-          );
-          this.warn("Please review your changes before committing.");
-        }
+      if (result.isSafe) {
+        this.success("✅ No secrets detected. Changes look safe to commit.");
       } else {
-        this.warn("⚠️  AI did not provide a safety check result.");
+        generateLog(
+          { type: "warn", raw: true },
+          chalk.bgRed.white.bold("\n 🛡️  SECURITY WARNING "),
+        );
+        generateLog(
+          { type: "warn", raw: true },
+          `   ${chalk.red(result.message)}\n`,
+        );
+        this.warn("Please review your changes before committing.");
       }
     } catch (e) {
       spinner.fail(chalk.red(`Scan failed: ${(e as Error).message}`));

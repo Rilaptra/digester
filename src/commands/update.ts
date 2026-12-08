@@ -75,15 +75,29 @@ export class UpdateCommand extends BaseCommand {
       }
       updateSpinner.text = "Installing dependencies (bun install)...";
 
-      // BUN INSTALL
-      const installProc = Bun.spawn(["bun", "install"], { cwd: targetDir });
-      await installProc.exited;
+      // BUN INSTALL — verifikasi exit code, jangan silent fail
+      const installProc = Bun.spawn(["bun", "install"], {
+        cwd: targetDir,
+        stderr: "pipe",
+      });
+      if ((await installProc.exited) !== 0) {
+        throw new Error(
+          `bun install failed: ${await new Response(installProc.stderr).text()}`,
+        );
+      }
 
       updateSpinner.text = "Re-building binary (bun run build)...";
 
-      // BUN BUILD
-      const buildProc = Bun.spawn(["bun", "run", "build"], { cwd: targetDir });
-      await buildProc.exited;
+      // BUN BUILD — verifikasi exit code
+      const buildProc = Bun.spawn(["bun", "run", "build"], {
+        cwd: targetDir,
+        stderr: "pipe",
+      });
+      if ((await buildProc.exited) !== 0) {
+        throw new Error(
+          `bun run build failed: ${await new Response(buildProc.stderr).text()}`,
+        );
+      }
 
       updateSpinner.succeed("✅ Digester successfully updated!");
 

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import chalk from "chalk";
 import { SYSTEM } from "../constants/defaults.js";
@@ -10,7 +11,7 @@ export class SetupCommand extends BaseCommand {
   public aliases = [];
 
   public async execute(_args: string[]): Promise<void> {
-    this.createBox("PROMPTER SETUP WIZARD");
+    this.createBox("DIGESTER SETUP WIZARD");
 
     if (process.platform !== "win32") {
       this.warn("Automatic setup is optimized for Windows.");
@@ -20,7 +21,9 @@ export class SetupCommand extends BaseCommand {
     const spinner = this.spinner("Configuring environment...");
     try {
       const fs = await import("node:fs/promises");
-      if (!(await Bun.file(SYSTEM.BIN_DIR).exists())) {
+      // 🔥 FIX: Bun.file(dir).exists() selalu false untuk direktori,
+      // pakai existsSync yang benar
+      if (!existsSync(SYSTEM.BIN_DIR)) {
         await fs.mkdir(SYSTEM.BIN_DIR, { recursive: true });
       }
 

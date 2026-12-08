@@ -1,104 +1,45 @@
-import { existsSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename } from "node:path";
 import chalk from "chalk";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { Scanner } from "../core/Scanner.js";
 import { ConfigManager } from "../managers/ConfigManager.js";
 import type { ScanStats } from "../types/index.js";
+import {
+  buildStatsTable,
+  renderExtDistribution,
+  writeDigestFile,
+} from "../utils/digest.js";
 import * as UtilFunctions from "../utils/index.js";
 import { generateLog } from "../utils/logger.js";
-import { Table } from "../utils/table.js";
 
 export class SrcCommand extends BaseCommand {
   public name = "source";
-  public description = "digest the source code of this tool";
+  public description = "Digest the source code of this tool";
   public aliases: string[] = ["srccode", "self"];
 
-  async execute() {
+  public async execute(): Promise<void> {
     const srcPath = SYSTEM.ROOT_DIR;
+    const projectRoot = SYSTEM.ROOT_DIR;
+    const projectName = `${await UtilFunctions.getProjectName(projectRoot)} (Self-Digest)`;
 
-    if (!existsSync(srcPath)) {
-      this.error("❌ Project root not found.");
-      return;
-    }
-
-    await this.scanTargets([srcPath]);
-  }
-
-  private async getProjectName(root: string): Promise<string> {
-    return UtilFunctions.getProjectName(root);
-  }
-
-  private async scanTargets(paths: string[]) {
-    const aggregatedStats: ScanStats = {
-      files: [],
-      tree: [],
-      skippedCount: 0,
-      skippedSize: 0,
-      totalSize: 0,
-      extStats: {},
-      duration: 0,
-    };
+    this.log(chalk.cyan(`\n⚡ DIGESTER v${SYSTEM.VERSION}`));
+    this.dim(`   Project: ${chalk.bold(projectName)}`);
 
     const startTime = performance.now();
-    const projectRoot = SYSTEM.ROOT_DIR;
-    const projectName = await this.getProjectName(projectRoot);
     const rootConfig = await ConfigManager.load(projectRoot);
 
-    this.log(chalk.cyan(`\n⚡ PROMPTER v${SYSTEM.VERSION}`));
-    this.dim(`   Project: ${chalk.bold(projectName)} (Self-Digest)`);
+    const spinner = this.spinner("Scanning digester source...");
+    const stats: ScanStats = await Scanner.run(srcPath, rootConfig);
+    stats.duration = performance.now() - startTime;
+    spinner.succeed(`Scanned source root (${stats.files.length} files)`);
 
-    for (const path of paths) {
-      const targetDir = UtilFunctions.resolvePath(path);
-      if (!targetDir) {
-        this.warn(`⚠️  Skipping invalid path: "${path}"`);
-        continue;
-      }
-
-      const dirNameRelativeToRoot = relative(projectRoot, targetDir);
-      const spinner = this.spinner(
-        `Scanning ${chalk.bold(dirNameRelativeToRoot || ".")}...`,
-      );
-
-      const stats = await Scanner.run(targetDir, rootConfig);
-      spinner.succeed(
-        `Scanned ${dirNameRelativeToRoot || "Root"} (${stats.files.length} files)`,
-      );
-
-      stats.files.forEach((f) => {
-        f.relPath = relative(projectRoot, f.path);
-      });
-      aggregatedStats.files.push(...stats.files);
-
-      if (dirNameRelativeToRoot && dirNameRelativeToRoot !== "") {
-        aggregatedStats.tree.push(
-          chalk.bold.blue(`📂 ${dirNameRelativeToRoot}/`),
-        );
-      }
-      aggregatedStats.tree.push(...stats.tree);
-
-      aggregatedStats.skippedCount += stats.skippedCount;
-      aggregatedStats.skippedSize += stats.skippedSize;
-      aggregatedStats.totalSize += stats.totalSize;
-
-      for (const [ext, data] of Object.entries(stats.extStats)) {
-        if (!aggregatedStats.extStats[ext]) {
-          aggregatedStats.extStats[ext] = { count: 0, size: 0 };
-        }
-        aggregatedStats.extStats[ext].count += data.count;
-        aggregatedStats.extStats[ext].size += data.size;
-      }
-    }
-
-    aggregatedStats.duration = performance.now() - startTime;
-
-    if (aggregatedStats.files.length === 0) {
-      this.error("❌ No files found in 'src' directory.");
+    if (stats.files.length === 0) {
+      this.error("❌ No files found in source directory.");
       return;
     }
 
-    this.displayReport(aggregatedStats);
+    this.displayReport(stats);
 
     const shouldWrite = await this.promptYesNo(
       `${chalk.bgCyan.black(" ACTION ")} Write Digest File? ${chalk.dim("(Y/n)")} `,
@@ -109,108 +50,30 @@ export class SrcCommand extends BaseCommand {
       return;
     }
 
-    await this.writeOutput(aggregatedStats, projectName);
+    await this.writeOutput(stats, projectName);
   }
 
   private displayReport(stats: ScanStats) {
     generateLog({ type: "info", raw: true }, "");
-    const table = new Table({
-      head: [chalk.white("Metric"), chalk.white("Value")],
-      colWidths: [20, 35],
-    });
-    table.push(
-      [chalk.cyan("Total Files"), stats.files.length],
-      [chalk.yellow("Context Size"), UtilFunctions.formatSize(stats.totalSize)],
-      [
-        chalk.magenta("Est. Tokens"),
-        UtilFunctions.estimateTokens(stats.totalSize),
-      ],
-      [
-        chalk.red("Skipped"),
-        `${stats.skippedCount} files (${UtilFunctions.formatSize(
-          stats.skippedSize,
-        )})`,
-      ],
-      [chalk.dim("Duration"), `${stats.duration}ms`],
-    );
-    generateLog({ type: "info", raw: true }, table.toString());
-
-    if (Object.keys(stats.extStats).length > 0) {
-      generateLog(
-        { type: "info", raw: true },
-        `\n${chalk.dim("Distribution:")}`,
-      );
-      Object.entries(stats.extStats)
-        .sort((a, b) => b[1].size - a[1].size)
-        .slice(0, 5)
-        .forEach(([ext, d]) => {
-          const pct = ((d.size / stats.totalSize) * 100).toFixed(1);
-          generateLog(
-            { type: "info", raw: true },
-            `  ${chalk.cyan(ext.padEnd(8))} : ${d.count
-              .toString()
-              .padEnd(5)} files | ${chalk.yellow(
-              UtilFunctions.formatSize(d.size),
-            )} (${pct}%)`,
-          );
-        });
-    }
+    generateLog({ type: "info", raw: true }, buildStatsTable(stats, true));
+    renderExtDistribution(stats);
     generateLog({ type: "info", raw: true }, "");
   }
 
   private async writeOutput(stats: ScanStats, projectName: string) {
-    const outDir = join(SYSTEM.ROOT_DIR, "generated");
-    const outPath = join(outDir, `DIGEST_${projectName}_SRC_${Date.now()}.md`);
+    const outDir = SYSTEM.getOutDir(SYSTEM.ROOT_DIR);
+    const writeSpin = this.spinner("Writing to disk...");
 
-    if (!(await Bun.file(outDir).exists())) {
-      const fs = await import("node:fs/promises");
-      if (!existsSync(outDir)) await fs.mkdir(outDir, { recursive: true });
-    }
-
-    const writer = Bun.file(outPath).writer({
-      highWaterMark: SYSTEM.CHUNK_SIZE,
+    const outPath = await writeDigestFile({
+      outDir,
+      fileName: `DIGEST_${projectName.replace(/\s+/g, "")}_SRC_${Date.now()}.md`,
+      header: `# Project Source Digest: ${projectName}\n\n## Structure\n\`\`\`\n${stats.tree.join("\n")}\n\`\`\`\n\n## Code Content\n`,
+      files: stats.files,
+      onProgress: (done, total) => {
+        writeSpin.text = `Writing ${Math.round((done / Math.max(total, 1)) * 100)}%`;
+      },
     });
 
-    writer.write(
-      `# Project Source Digest: ${projectName}\n\n## Structure\n\`\`\`\n${stats.tree.join(
-        "\n",
-      )}\n\`\`\`\n\n## Code Content\n`,
-    );
-
-    const writeSpin = this.spinner("Writing to disk...");
-    let done = 0;
-
-    for (let i = 0; i < stats.files.length; i += SYSTEM.CONCURRENCY) {
-      const chunk = stats.files.slice(i, i + SYSTEM.CONCURRENCY);
-
-      const contents = await Promise.all(
-        chunk.map(async (f) => {
-          try {
-            const bunFile = Bun.file(f.path);
-            const head = await bunFile.slice(0, 1024).bytes();
-            if (head.includes(0)) {
-              return `\n// --- ${f.relPath} (Skipped: binary file) ---\n`;
-            }
-
-            let text = await bunFile.text();
-            if (text.includes("\r")) text = text.replace(/\r\n/g, "\n");
-            return `\n// --- ${f.relPath} ---\n\`\`\`${f.ext}\n${text}\n\`\`\`\n`;
-          } catch {
-            return `\n// --- ${f.relPath} (Error Reading File) ---\n`;
-          }
-        }),
-      );
-
-      for (const c of contents) writer.write(c);
-      writer.flush();
-
-      done += chunk.length;
-      writeSpin.text = `Writing ${Math.round(
-        (done / stats.files.length) * 100,
-      )}%`;
-    }
-
-    await writer.end();
     writeSpin.succeed(chalk.green(`Saved: ${basename(outPath)}`));
 
     this.dim("   📂 Opening output directory...");

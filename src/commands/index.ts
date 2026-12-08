@@ -1,5 +1,4 @@
 // 🤖 AUTO-GENERATED REGISTRY
-// 📅 Generated at: 2026-11-20T16:04:15.241Z
 // ⚠️ DO NOT EDIT MANUALLY - Run 'bun run codegen' instead
 
 export * from "./ansi.js";

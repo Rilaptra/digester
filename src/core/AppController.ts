@@ -1,7 +1,9 @@
 // src/core/AppController.ts
 import chalk from "chalk";
 import * as Commands from "../commands/index.js";
-import { SystemManager } from "../managers/SystemManager.js"; // 👈 New Location
+import { SYSTEM } from "../constants/defaults.js";
+import { SystemManager } from "../managers/SystemManager.js";
+import { resolvePath } from "../utils/filesystem.js";
 import { generateLog } from "../utils/logger.js";
 import { CommandLoader } from "./CommandLoader.js";
 
@@ -13,15 +15,25 @@ export class AppController {
   }
 
   public async run() {
+    const args = Bun.argv.slice(2);
+    const commandName = args[0] || ".";
+
+    // 🆙 --version / -v: langsung print & keluar, tanpa health check
+    if (commandName === "--version" || commandName === "-v") {
+      generateLog(
+        { type: "info", raw: true },
+        chalk.bold(`digester v${SYSTEM.VERSION}`) +
+          chalk.dim(` (bun ${Bun.version ?? "unknown"})`),
+      );
+      return;
+    }
+
     SystemManager.init();
 
     console.clear();
 
     // Load commands
     this.loader.registerCommands(Object.values(Commands));
-
-    const args = Bun.argv.slice(2);
-    const commandName = args[0] || ".";
 
     let command = this.loader.getCommand(commandName);
     let commandArgs = args.slice(1);
@@ -34,7 +46,18 @@ export class AppController {
         );
         process.exit(1);
       }
-      // Fallback to scan
+
+      // Fallback: treat as path target for scan
+      if (!resolvePath(commandName)) {
+        generateLog(
+          { type: "error" },
+          chalk.red(
+            `Unknown command or path: "${commandName}". Run 'digest help' for the command list.`,
+          ),
+        );
+        process.exit(1);
+      }
+
       command = this.loader.getCommand("scan");
       commandArgs = [commandName, ...commandArgs];
     }

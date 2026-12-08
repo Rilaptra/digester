@@ -131,11 +131,11 @@ export class CommitCommand extends BaseCommand {
         if (newVer) this.success(`Updated package.json to v${newVer}`);
       }
 
-      // Update Changelog
+      // Update Changelog — entry terbaru selalu nempel di bawah header
       const changelogPath = join(targetDir, "CHANGELOG.md");
       const currentContent = (await Bun.file(changelogPath).exists())
         ? await Bun.file(changelogPath).text()
-        : "# Changelog\n\n";
+        : "";
 
       const date = new Date().toISOString().split("T")[0];
       const versionHeader = newVer
@@ -148,13 +148,14 @@ export class CommitCommand extends BaseCommand {
         .filter((l) => l.length > 0)
         .map((l) => (l.startsWith("-") || l.startsWith("*") ? l : `- ${l}`));
 
-      const entry = `\n${versionHeader}\n${formattedLines.join("\n")}\n`;
-      const header = "# Changelog\n";
-      const newContent = currentContent.includes(header)
-        ? currentContent.replace(header, `${header}${entry}`)
-        : `${header}${entry}${currentContent.replace("# Changelog", "")}`;
+      const entry = `${versionHeader}\n${formattedLines.join("\n")}\n`;
 
-      await Bun.write(changelogPath, `${newContent.trim()}\n`);
+      // 🔥 FIX: header dinormalisasi dulu, jadi aman walau file lama
+      // berformat "# changelog", ada spasi aneh, atau header-nya hilang
+      const body = currentContent.replace(/^#\s*changelog\s*\n?/i, "");
+      const newContent = `# Changelog\n\n${entry}${body}`;
+
+      await Bun.write(changelogPath, newContent);
       Bun.spawnSync(["git", "add", "CHANGELOG.md"], { cwd: targetDir });
 
       // 🔥 FIX 2: Update README hanya kalau ini source Digester

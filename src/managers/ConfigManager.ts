@@ -49,8 +49,14 @@ export class ConfigManager {
         const txt = await Bun.file(gitPath).text();
         txt.split("\n").forEach((line) => {
           const l = line.trim();
-          if (l && !l.startsWith("#")) {
-            finalConfig.ignoredPatterns.add(l.replace(/^\/|\/$/g, ""));
+          // 🔥 FIX: skip komentar, baris kosong, dan negasi (!pattern = jangan ignore)
+          if (!l || l.startsWith("#") || l.startsWith("!")) return;
+          // Normalisasi pola gitignore umum: **/x → x, x/** atau x/* → x
+          let p = l.replace(/^\*\*\//, "").replace(/\/\*\*?$/, "");
+          p = p.replace(/^\/|\/$/g, "");
+          // Matcher kita literal, jadi pola glob murni (*.log, **) tidak berguna
+          if (p && p !== "*" && !p.includes("*")) {
+            finalConfig.ignoredPatterns.add(p);
           }
         });
       }
@@ -117,6 +123,19 @@ export class ConfigManager {
   static async listTSFiles(targetDir: string): Promise<string[]> {
     const results: string[] = [];
     const dirsToScan = [".", "scripts", "tools", "bin"];
+    const MAX_RESULTS = 200;
+
+    // 🛡️ Skip folder junk (glob scanSync tidak menghormati .gitignore)
+    const SKIP_DIRS = new Set([
+      "node_modules",
+      "dist",
+      "build",
+      "out",
+      "coverage",
+      "generated",
+      "vendor",
+      ".git",
+    ]);
 
     // Pattern: Cari semua file .ts di dalam folder target, max depth 2
     const glob = new Glob("**/*.ts");
@@ -130,7 +149,10 @@ export class ConfigManager {
           onlyFiles: true,
           dot: false,
         })) {
-          results.push(join(d, file).replace(/\\/g, "/"));
+          const rel = join(d, file).replace(/\\/g, "/");
+          if (rel.split("/").some((seg) => SKIP_DIRS.has(seg))) continue;
+          results.push(rel);
+          if (results.length >= MAX_RESULTS) return results;
         }
       } catch {
         // Ignore missing directories

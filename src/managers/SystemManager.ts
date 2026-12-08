@@ -5,8 +5,8 @@ import { join } from "node:path";
 import Boxen from "boxen";
 import chalk from "chalk";
 import { SYSTEM } from "../constants/defaults.js";
-import { padEndVisual } from "../utils/formatting.js"; // Import helper baru
 import { generateLog } from "../utils/logger.js";
+import { Table } from "../utils/table.js";
 
 // --- TYPES ---
 interface SystemMeta {
@@ -292,63 +292,27 @@ export class SystemManager {
     }
 
     if (deps.length > 0) {
-      // 🔥 NATIVE BUN TABLE RENDERER
-      const headers = ["Package", "Type", "Current", "Latest"];
-      const colWidths = [25, 10, 15, 15];
+      // 🔥 NATIVE TABLE RENDERER (utils/table.ts, ANSI-aware)
+      const limit = 5;
+      const table = new Table({
+        head: ["Package", "Type", "Current", "Latest"],
+        colWidths: [25, 10, 15, 15],
+      });
 
-      const drawLine = (
-        cols: string[],
-        chars: { l: string; m: string; r: string; c: string },
-      ) => {
-        return (
-          chars.l +
-          cols
-            .map((c, i) => padEndVisual(c, colWidths[i], chars.c))
-            .join(chars.m) +
-          chars.r
-        );
-      };
-
-      const topBorder = drawLine(
-        colWidths.map((w) => "─".repeat(w)),
-        { l: "┌", m: "┬", r: "┐", c: "─" },
-      );
-      const headerRow = drawLine(
-        headers.map((h) => chalk.bold.cyan(h)),
-        { l: "│", m: "│", r: "│", c: " " },
-      );
-      const midBorder = drawLine(
-        colWidths.map((w) => "─".repeat(w)),
-        { l: "├", m: "┼", r: "┤", c: "─" },
-      );
-      const botBorder = drawLine(
-        colWidths.map((w) => "─".repeat(w)),
-        { l: "└", m: "┴", r: "┘", c: "─" },
-      );
+      deps.slice(0, limit).forEach((u) => {
+        table.push([
+          chalk.white(u.name),
+          u.type === "dependency" ? chalk.green("prod") : chalk.dim("dev"),
+          chalk.red(u.current),
+          chalk.green.bold(u.latest),
+        ]);
+      });
 
       generateLog(
         { type: "info", raw: true },
         chalk.bold.white(`📦 Project Dependencies (${deps.length} outdated):`),
       );
-      generateLog({ type: "info", raw: true }, topBorder);
-      generateLog({ type: "info", raw: true }, headerRow);
-      generateLog({ type: "info", raw: true }, midBorder);
-
-      const limit = 5;
-      deps.slice(0, limit).forEach((u) => {
-        const row = [
-          chalk.white(u.name),
-          u.type === "dependency" ? chalk.green("prod") : chalk.dim("dev"),
-          chalk.red(u.current),
-          chalk.green.bold(u.latest),
-        ];
-        generateLog(
-          { type: "info", raw: true },
-          drawLine(row, { l: "│", m: "│", r: "│", c: " " }),
-        );
-      });
-
-      generateLog({ type: "info", raw: true }, botBorder);
+      generateLog({ type: "info", raw: true }, table.toString());
 
       if (deps.length > limit) {
         generateLog(

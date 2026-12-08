@@ -1,6 +1,18 @@
 # Changelog
 
+## [17.17.0-ai] - 2026-12-08
+
+- 📦 Upgrade dependencies: boxen 8→9, ora 9→10; replace `@biomejs/biome` & `typescript` with Bun v1.4+ native `bun check` (typecheck) and `bun fmt` (formatter); move `@types/bun` to devDependencies, drop redundant `bun-types`
+- 🔐 AIManager hardening: API key moved from URL query to `x-goog-api-key` header, request timeouts, non-JSON/HTTP error handling, AI JSON response validation, single default model (`gemini-flash-latest`), dedicated `scanSecrets` for `digest check`
+- 🛡️ Scanner: sensitive files (`.env*`, keys, credentials) never enter digests unless explicitly force-included; gitignore parsing handles negation & common glob forms; `listTSFiles` skips junk dirs and caps results
+- ⚡ Unify digest writing into `utils/digest.ts` (adaptive fences, CRLF normalization, binary guard, shared stats tables) used by scan/src/git/trace
+- 🐛 Fix trace command on Windows paths (basename), duration typing, DependencyTracer root containment via `relative()`, autobuild watcher junk filter now path-segment aware, setup dir check, update command verifies install/build exit codes
+- 🧭 CLI: `digest --version`, unknown command/path now errors with hint instead of silent scan fallback; help sorted alphabetically; branding unified to Digester
+- 🧹 Remove legacy `BunTUI.ts`, `p.ts`, `.npmignore`; add LICENSE, `.gitattributes` (LF normalization), bun test suite, dependabot config; codegen no longer churns timestamp
+- 🚀 CI: checkout v5, setup-bun v2, gh-release v3; frozen lockfile install; tag↔package.json version gate; NPM_TOKEN presence check with clear diagnostics; npm provenance; GitHub Packages publish is best-effort
+
 ## [17.16.1-ai] - 2026-11-20
+
 - 📦 Upgrade project dependencies including @types/bun, chalk, @types/node, and bun-types in bun.lock and package.json.
 - 📖 Update README.md capability and command tables with improved formatting.
 - 🛠️ Update command generation timestamp and format GitManager log statement.

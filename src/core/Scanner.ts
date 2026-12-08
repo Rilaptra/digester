@@ -40,6 +40,58 @@ export class Scanner {
   ]);
 
   /**
+   * 🛡️ File sensitif yang JANGAN pernah masuk digest kecuali user
+   * secara eksplisit menuliskan path-nya di forceInclude.
+   * Output digest sering dibagikan ke AI/tool lain — .env yang bocor
+   * di file digest = kebocoran permanen.
+   */
+  private static readonly SENSITIVE_FILES = new Set([
+    ".env",
+    ".env.local",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    "id_rsa",
+    "id_ed25519",
+    "id_ecdsa",
+    "credentials.json",
+    "client_secret.json",
+    "service-account.json",
+    "secrets.json",
+    "auth.config.json",
+    "keystore.jks",
+  ]);
+
+  private static readonly SENSITIVE_EXTS = new Set([
+    ".pem",
+    ".key",
+    ".pfx",
+    ".p12",
+    ".crt",
+    ".jks",
+    ".kdbx",
+  ]);
+
+  /**
+   * Deteksi file sensitif berdasarkan path relatif (slash-normalized).
+   */
+  static isSensitivePath(relPath: string): boolean {
+    const parts = relPath.replace(/\\/g, "/").split("/");
+    const name = (parts[parts.length - 1] ?? "").toLowerCase();
+    if (Scanner.SENSITIVE_FILES.has(name)) return true;
+    if (Scanner.SENSITIVE_EXTS.has(extname(name))) return true;
+    // Varian .env kustom: .env.staging, .env.production.local, dst.
+    // File dokumentasi (.env.example, .env.example.md) tetap diizinkan.
+    if (
+      name.startsWith(".env.") &&
+      !/\.(example|sample|template|md|txt)$/.test(name)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * 🤖 AI COPILOT HELPER: clean relative paths untuk AI (FIXED)
    */
   static async getCleanTree(
@@ -137,6 +189,14 @@ export class Scanner {
       }
 
       const bunFile = Bun.file(fullPath);
+
+      // 🛡️ File sensitif tidak pernah ikut digest one-off
+      if (Scanner.isSensitivePath(rel)) {
+        skippedCount++;
+        skippedSize += bunFile.size;
+        continue;
+      }
+
       if (!(await bunFile.exists())) {
         skippedCount++;
         continue;
@@ -297,6 +357,18 @@ export class Scanner {
     config: AppConfig,
   ): { include: boolean; reason: string } {
     const ext = extname(filePath);
+    const relPath = relative(rootDir, filePath).replace(/\\/g, "/");
+
+    // 🛡️ File sensitif hanya lolos kalau user menuliskan path-nya
+    // secara eksplisit di forceInclude (bukan force-include folder induk)
+    if (Scanner.isSensitivePath(relPath)) {
+      if (
+        !config.forceInclude.has(relPath) &&
+        !config.forceInclude.has(filePath)
+      ) {
+        return { include: false, reason: "sensitive" };
+      }
+    }
     if (Scanner.isForceIncluded(filePath, rootDir, config.forceInclude))
       return { include: true, reason: "force-include" };
     if (Scanner.isIgnoredPath(filePath, rootDir, config.ignoredPatterns))

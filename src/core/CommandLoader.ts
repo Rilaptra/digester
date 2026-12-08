@@ -1,29 +1,29 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <explanation:Biome> */
 import chalk from "chalk";
 import { generateLog } from "../utils/logger.js";
 import { BaseCommand } from "./BaseCommand.js";
 
+/**
+ * Static command loader: instances diambil dari registry auto-generated
+ * (src/commands/index.ts) supaya kompatibel dengan bundling.
+ */
 export class CommandLoader {
-  private commands: Map<string, BaseCommand> = new Map();
-  private aliases: Map<string, string> = new Map();
+  private commands = new Map<string, BaseCommand>();
+  private aliases = new Map<string, string>();
 
-  /**
-   * Load commands from a directory
-   */
   /**
    * Register a manual list of commands (Static Loading for Bundling)
    */
-  public registerCommands(commands: any[]) {
-    commands.forEach((CmdClass) => {
+  public registerCommands(candidates: unknown[]) {
+    for (const candidate of candidates) {
       try {
-        if (CmdClass && CmdClass.prototype instanceof BaseCommand) {
-          const instance = new CmdClass() as BaseCommand;
-          this.commands.set(instance.name, instance);
-          if (instance.aliases) {
-            instance.aliases.forEach((alias) => {
-              this.aliases.set(alias, instance.name);
-            });
-          }
+        if (typeof candidate !== "function") continue;
+        const CmdClass = candidate as unknown as new () => BaseCommand;
+        if (!(CmdClass.prototype instanceof BaseCommand)) continue;
+
+        const instance = new CmdClass();
+        this.commands.set(instance.name, instance);
+        for (const alias of instance.aliases) {
+          this.aliases.set(alias, instance.name);
         }
       } catch (_e) {
         generateLog(
@@ -31,26 +31,15 @@ export class CommandLoader {
           chalk.yellow(`Failed to register command`),
         );
       }
-    });
-  }
-
-  // Legacy dynamic loader (kept for reference or dev, but unused in production bundle)
-  public async load(_directory: string): Promise<void> {
-    // ... dynamic l_directoryved to save space or commented out?
-    // I'll leave the empty implementation or log a warning if used.
-    // Actually, let's just make it do nothing or throw, since we want to force static.
-    // Or better, just remove the implementation to be clean.
+    }
   }
 
   public getCommand(name: string): BaseCommand | undefined {
-    if (this.commands.has(name)) {
-      return this.commands.get(name);
-    }
+    const direct = this.commands.get(name);
+    if (direct) return direct;
+
     const aliasTarget = this.aliases.get(name);
-    if (aliasTarget) {
-      return this.commands.get(aliasTarget);
-    }
-    return undefined;
+    return aliasTarget ? this.commands.get(aliasTarget) : undefined;
   }
 
   public getAllCommands(): BaseCommand[] {

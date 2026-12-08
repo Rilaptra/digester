@@ -74,7 +74,6 @@ async function generateRegistry() {
       .join("\n");
 
     const fileContent = `// 🤖 AUTO-GENERATED REGISTRY
-// 📅 Generated at: ${new Date().toISOString()}
 // ⚠️ DO NOT EDIT MANUALLY - Run 'bun run codegen' instead
 
 ${exportStatements}

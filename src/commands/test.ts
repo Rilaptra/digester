@@ -1,6 +1,8 @@
 // --- src/commands/test.ts ---
 
+import { join } from "node:path";
 import chalk from "chalk";
+import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
 import { ToastBuilder } from "../utils/index.js";
 
@@ -49,16 +51,16 @@ export class TestCommand extends BaseCommand {
     this.log(chalk.yellow("\n🕹️ TEST 2: Custom Button Actions"));
     this.dim("   Tombol bisa buka file lokal, folder, atau URL.");
 
+    // 🔥 FIX: path dinamis dari SYSTEM.ROOT_DIR, bukan hardcode mesin tertentu
+    const outDirUrl = `file:///${join(SYSTEM.ROOT_DIR, "generated").replace(/\\/g, "/")}/`;
+    const _logUrl = `${outDirUrl}build.log`;
+
     await ToastBuilder.create("Build selesai dengan 2 warning.")
       .setTitle("Compiler Notification")
       .setAppName("Digester Build Tool")
       .setTag("build_done_001")
       .setSound("Reminder")
-      .addButton(
-        "Lihat Log File",
-        "file:///C:/SHEVA/Project/digester/logs/build.log",
-      )
-      .addButton("Buka Folder", "file:///C:/SHEVA/Project/digester/logs/")
+      .addButton("Buka Folder Output", outDirUrl)
       .show();
 
     this.success("Notification with custom actions sent!");

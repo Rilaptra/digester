@@ -1,5 +1,4 @@
 import { watch } from "node:fs";
-import { relative } from "node:path";
 import chalk from "chalk";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
@@ -33,28 +32,31 @@ export class AutoBuildCommand extends BaseCommand {
       (event, filename) => {
         if (!filename) return;
 
-        // Filter Junk
-        if (
-          filename.includes("node_modules") ||
-          filename.includes(".git") ||
-          filename.includes("dist") ||
-          filename.includes("generated") ||
-          filename.includes("src\\commands\\index.ts") ||
-          filename.includes("bin")
-        ) {
-          return;
-        }
+        // Normalisasi ke slash supaya filter path-segment bekerja di semua OS
+        const rel = filename.replace(/\\/g, "/");
+        const parts = rel.split("/");
+
+        // 🔥 FIX: Filter junk per-segment (dulu includes("bin") sampai
+        // menendang file seperti src/submission/x.ts)
+        const JUNK_DIRS = new Set([
+          "node_modules",
+          ".git",
+          "dist",
+          "generated",
+          "bin",
+        ]);
+        if (parts.some((p) => JUNK_DIRS.has(p))) return;
+
+        // Registry codegen di-rebuild tiap build — jangan trigger dirinya sendiri
+        if (rel === "src/commands/index.ts") return;
 
         // Filter Source Code
-        if (!filename.endsWith(".ts") && !filename.endsWith("json")) {
-          return;
-        }
+        if (!rel.endsWith(".ts") && !rel.endsWith(".json")) return;
 
         if (this.timer) clearTimeout(this.timer);
 
         this.timer = setTimeout(() => {
-          const relPath = relative(SYSTEM.ROOT_DIR, filename);
-          this.triggerBuild(`${event}: ${relPath}`);
+          this.triggerBuild(`${event}: ${rel}`);
         }, this.DEBOUNCE_MS);
       },
     );

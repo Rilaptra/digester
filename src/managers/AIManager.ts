@@ -4,11 +4,28 @@ import type {
   AICommitResponse,
   AIDigestSuggestion,
   AuthConfig,
+  SecretCheckResult,
 } from "../types/index.js";
+
+const DEFAULT_MODEL = "gemini-flash-latest";
+const LIST_MODELS_TIMEOUT_MS = 15_000;
+const GENERATE_TIMEOUT_MS = 120_000;
+const MAX_TREE_PATHS = 2000;
+const MAX_DIFF_CHARS = 30_000;
+const MAX_KEYWORD_CHARS = 200;
+
+interface GeminiResponse {
+  candidates?: {
+    content?: { parts?: { text?: string }[] };
+    finishReason?: string;
+  }[];
+  error?: { message?: string };
+}
 
 /**
  * Manages interactions with AI services (Google Generative AI).
- * Handles fetching available models and generating commit details from diffs.
+ * Handles fetching available models, generating commit details from diffs,
+ * secret scanning, and digest file selection.
  */
 export class AIManager {
   /**
@@ -16,6 +33,54 @@ export class AIManager {
    * @private
    */
   private static baseUrl = "https://generativelanguage.googleapis.com/v1beta";
+
+  /**
+   * 🔐 Headers dengan API key via `x-goog-api-key` (bukan query param,
+   * biar key nggak nyangkut di URL/log/access log).
+   */
+  private static headers(apiKey: string): Record<string, string> {
+    return {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    };
+  }
+
+  /**
+   * Fetch + parse JSON dengan error handling yang jelas:
+   * network error, non-JSON response, dan API error body semuanya ditangkap.
+   */
+  private static async requestJson<T>(
+    url: string,
+    init?: RequestInit,
+  ): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(url, init);
+    } catch (e) {
+      throw new Error(`Network error: ${e instanceof Error ? e.message : e}`);
+    }
+
+    const raw = await res.text();
+    let data: unknown;
+    try {
+      data = raw.length > 0 ? JSON.parse(raw) : null;
+    } catch {
+      throw new Error(
+        `API returned non-JSON response (HTTP ${res.status}): ${raw.slice(0, 200)}`,
+      );
+    }
+
+    const payload = data as (T & { error?: { message?: string } }) | null;
+    if (payload?.error?.message) {
+      throw new Error(`${payload.error.message} (HTTP ${res.status})`);
+    }
+    if (!res.ok) {
+      throw new Error(
+        `API request failed (HTTP ${res.status}): ${raw.slice(0, 200)}`,
+      );
+    }
+    return payload as T;
+  }
 
   /**
    * Fetches the list of available AI models from the API.
@@ -27,26 +92,89 @@ export class AIManager {
    */
   static async fetchModels(key: string): Promise<string[]> {
     try {
-      const res = await fetch(`${AIManager.baseUrl}/models?key=${key}`);
-      const data = (await res.json()) as {
-        models: { name: string; supportedGenerationMethods: string[] }[];
-        error?: { message: string };
-      };
-      if (data.error) throw new Error(data.error.message);
+      const data = await AIManager.requestJson<{
+        models?: { name: string; supportedGenerationMethods?: string[] }[];
+      }>(`${AIManager.baseUrl}/models`, {
+        headers: AIManager.headers(key),
+        signal: AbortSignal.timeout(LIST_MODELS_TIMEOUT_MS),
+      });
 
-      // 🔥 UPDATE: Filter support for Gemini AND Gemma
+      // 🔥 Filter support for Gemini AND Gemma
       return (data.models || [])
         .filter(
-          (m: { name: string; supportedGenerationMethods: string[] }) =>
+          (m) =>
             (m.name.includes("gemini") || m.name.includes("gemma")) &&
             m.supportedGenerationMethods?.includes("generateContent"),
         )
-        .map((m: { name: string }) => m.name.replace("models/", ""))
-        .sort((a: string, b: string) => {
-          return b.localeCompare(a);
-        });
+        .map((m) => m.name.replace("models/", ""))
+        .sort((a: string, b: string) => b.localeCompare(a));
     } catch (e) {
-      throw new Error(`Failed to fetch models: ${e}`);
+      throw new Error(
+        `Failed to fetch models: ${e instanceof Error ? e.message : e}`,
+      );
+    }
+  }
+
+  /**
+   * Satu pintu generateContent: payload JSON-mode untuk Gemini,
+   * timeout, dan ekstraksi teks kandidat.
+   */
+  private static async generate(
+    prompt: string,
+    auth: AuthConfig,
+    timeoutMs = GENERATE_TIMEOUT_MS,
+  ): Promise<string> {
+    if (!auth.apiKey) {
+      throw new Error("API Key missing. Run 'digest set-key <KEY>' first.");
+    }
+    const model = auth.model || DEFAULT_MODEL;
+    const isGemini = model.toLowerCase().includes("gemini");
+
+    const bodyPayload: Record<string, unknown> = {
+      contents: [{ parts: [{ text: prompt }] }],
+    };
+    if (isGemini) {
+      bodyPayload.generationConfig = { responseMimeType: "application/json" };
+    }
+
+    const data = await AIManager.requestJson<GeminiResponse>(
+      `${AIManager.baseUrl}/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: AIManager.headers(auth.apiKey),
+        body: JSON.stringify(bodyPayload),
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+    );
+
+    const candidate = data.candidates?.[0];
+    const text =
+      candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+    if (!text.trim()) {
+      throw new Error(
+        `Empty response from AI (finishReason: ${candidate?.finishReason ?? "unknown"}, Model: ${model})`,
+      );
+    }
+    return text;
+  }
+
+  /**
+   * 🔥 FIX: Robust JSON extraction — coba fence markdown dulu,
+   * lalu fallback ke potongan { ... } terluar.
+   */
+  private static parseJsonResponse<T>(text: string): T {
+    const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    const candidate = (match ? match[1] : text).trim();
+
+    try {
+      return JSON.parse(candidate) as T;
+    } catch {
+      const start = candidate.indexOf("{");
+      const end = candidate.lastIndexOf("}");
+      if (start !== -1 && end > start) {
+        return JSON.parse(candidate.slice(start, end + 1)) as T;
+      }
+      throw new Error(`AI returned invalid JSON: ${candidate.slice(0, 200)}`);
     }
   }
 
@@ -55,12 +183,17 @@ export class AIManager {
    */
   static async suggestDigestFiles(
     fileTree: string[],
-    keyword: string,
+    rawKeyword: string,
     auth: AuthConfig,
   ): Promise<AIDigestSuggestion> {
-    if (!auth.apiKey)
-      throw new Error("API Key missing. Run 'digest set-key <KEY>' first.");
-    const model = auth.model || "gemini-1.5-flash";
+    // 🧼 Sanitasi keyword: trim, batasi panjang, buang karakter kontrol
+    const keyword = rawKeyword
+      .replace(/[\u0000-\u001f\u007f`]/g, " ")
+      .trim()
+      .slice(0, MAX_KEYWORD_CHARS);
+    if (!keyword) {
+      throw new Error("Keyword is empty after sanitization.");
+    }
 
     const prompt = `
     You are a precise FILE SELECTOR for a code digest tool.
@@ -69,7 +202,7 @@ export class AIManager {
     USER KEYWORD: "${keyword}"
 
     FILE PATHS LIST (JSON Array):
-    ${JSON.stringify(fileTree.slice(0, 2000))}
+    ${JSON.stringify(fileTree.slice(0, MAX_TREE_PATHS))}
 
     TASK:
     1. Select ALL paths from the list that are directly relevant to the keyword
@@ -91,43 +224,20 @@ export class AIManager {
   `;
 
     try {
-      const isGemini = model.toLowerCase().includes("gemini");
-      const bodyPayload: {
-        contents: [{ parts: [{ text: string }] }];
-        generationConfig?: { responseMimeType: string };
-      } = { contents: [{ parts: [{ text: prompt }] }] };
+      const text = await AIManager.generate(prompt, auth);
+      const parsed = AIManager.parseJsonResponse<AIDigestSuggestion>(text);
 
-      if (isGemini) {
-        bodyPayload.generationConfig = { responseMimeType: "application/json" };
-      }
+      // 🛡️ Validasi bentuk response: hanya string yang ada di tree yang lolos
+      const matchedPaths = Array.isArray(parsed.matchedPaths)
+        ? parsed.matchedPaths.filter(
+            (p): p is string => typeof p === "string" && p.length > 0,
+          )
+        : [];
 
-      const res = await fetch(
-        `${AIManager.baseUrl}/models/${model}:generateContent?key=${auth.apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
-        },
-      );
-
-      const data = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-        error?: { message: string };
+      return {
+        reasoning: typeof parsed.reasoning === "string" ? parsed.reasoning : "",
+        matchedPaths,
       };
-      if (data.error)
-        throw new Error(`${data.error.message} (Model: ${model})`);
-
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error("Empty response from AI");
-
-      const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-      const cleanJson = match ? match[1].trim() : text.trim();
-      const parsed = JSON.parse(cleanJson) as AIDigestSuggestion;
-
-      if (!parsed.matchedPaths || !Array.isArray(parsed.matchedPaths))
-        throw new Error("Invalid AI response format: missing matchedPaths");
-
-      return parsed;
     } catch (e) {
       throw new Error(
         `AI Copilot failed: ${e instanceof Error ? e.message : e}`,
@@ -147,14 +257,10 @@ export class AIManager {
     diff: string,
     auth: AuthConfig,
   ): Promise<AICommitResponse> {
-    if (!auth.apiKey)
-      throw new Error("API Key missing. Run 'digest set-key <KEY>' first.");
-    const model = auth.model || "gemini-1.5-flash";
-
     const prompt = `
-        You are a Senior DevOps Engineer. Analyze the following 'git diff'. 
+        You are a Senior DevOps Engineer. Analyze the following 'git diff'.
         You MUST return a valid JSON object ONLY. Do not wrap it in markdown code blocks.
-        
+
         JSON Structure:
         {
           "commitMessage": "type(scope): description",
@@ -182,57 +288,75 @@ export class AIManager {
         - Follow Conventional Commits (e.g., feat: ..., fix: ..., refactor: ...).
 
         DIFF:
-        ${diff.substring(0, 30000)} ${
-          diff.length > 30000 ? "...(truncated)" : ""
-        }
+        ${diff.substring(0, MAX_DIFF_CHARS)} ${diff.length > MAX_DIFF_CHARS ? "...(truncated)" : ""}
         `;
 
     try {
-      const isGemini = model.toLowerCase().includes("gemini");
-      const bodyPayload: {
-        contents: [{ parts: [{ text: string }] }];
-        generationConfig?: { responseMimeType: string };
-      } = {
-        contents: [{ parts: [{ text: prompt }] }],
-      };
+      const text = await AIManager.generate(prompt, auth);
+      const parsed = AIManager.parseJsonResponse<AICommitResponse>(text);
 
-      if (isGemini) {
-        bodyPayload.generationConfig = { responseMimeType: "application/json" };
+      // 🛡️ Validasi + normalisasi bentuk response AI
+      if (
+        !parsed ||
+        typeof parsed.commitMessage !== "string" ||
+        typeof parsed.changelog !== "string"
+      ) {
+        throw new Error(
+          "Invalid AI response format: missing commitMessage/changelog",
+        );
       }
-
-      const res = await fetch(
-        `${AIManager.baseUrl}/models/${model}:generateContent?key=${auth.apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
-        },
-      );
-
-      const data = (await res.json()) as {
-        candidates?: {
-          content?: {
-            parts?: {
-              text?: string;
-            }[];
-          };
-        }[];
-        error?: { message: string };
-      };
-      if (data.error)
-        throw new Error(`${data.error.message} (Model: ${model})`);
-
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error("Empty response from AI");
-
-      // 🔥 FIX 3: Robust Markdown Stripping (Nggak peduli kalau ada teks di depan/belakang)
-      const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-      const cleanJson = match ? match[1].trim() : text.trim();
-
-      return JSON.parse(cleanJson);
+      const allowedBumps = ["major", "minor", "patch", "none"] as const;
+      parsed.bump = allowedBumps.includes(parsed.bump) ? parsed.bump : "none";
+      parsed.commitMessage = parsed.commitMessage.trim().split("\n")[0];
+      if (parsed.commitMessage.length === 0) {
+        throw new Error("AI returned an empty commit message");
+      }
+      return parsed;
     } catch (e) {
       throw new Error(
         `AI Generation failed: ${e instanceof Error ? e.message : e}`,
+      );
+    }
+  }
+
+  /**
+   * 🛡️ Secret scan mandiri untuk `digest check` — prompt fokus,
+   * jauh lebih murah daripada generate commit penuh.
+   */
+  static async scanSecrets(
+    diff: string,
+    auth: AuthConfig,
+  ): Promise<SecretCheckResult> {
+    const prompt = `
+        You are a strict security scanner. Analyze the following 'git diff'
+        for accidental leaks of secrets (API keys, passwords, private keys,
+        .env values, tokens, connection strings, JWTs, private certificates).
+
+        Return STRICT JSON ONLY:
+        { "isSafe": boolean, "message": "warning describing WHAT was found and WHERE, empty string if safe" }
+
+        Rules:
+        - Ignore placeholder values (e.g. "YOUR_API_KEY", "changeme", "xxx").
+        - Ignore values that are clearly test fixtures or documented examples.
+        - If unsure whether a value is a real secret, report it in 'message' but keep 'isSafe' true ONLY if it is obviously not a secret.
+
+        DIFF:
+        ${diff.substring(0, MAX_DIFF_CHARS)} ${diff.length > MAX_DIFF_CHARS ? "...(truncated)" : ""}
+        `;
+
+    try {
+      const text = await AIManager.generate(prompt, auth);
+      const parsed = AIManager.parseJsonResponse<SecretCheckResult>(text);
+      if (typeof parsed?.isSafe !== "boolean") {
+        throw new Error("Invalid AI response format: missing isSafe");
+      }
+      return {
+        isSafe: parsed.isSafe,
+        message: typeof parsed.message === "string" ? parsed.message : "",
+      };
+    } catch (e) {
+      throw new Error(
+        `Secret scan failed: ${e instanceof Error ? e.message : e}`,
       );
     }
   }
