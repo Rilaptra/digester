@@ -16,7 +16,7 @@
     },
   },
   "packages": {
-    "@rilaptra/tui": ["@rilaptra/tui@1.0.0", "", {}, "sha512-BiIul/2jCr5JyBSP4ca2KU5jxtd/aE9k8ykVmaxcjiWvkeB5rU0gXN18yhlXCI3eqs61lN7ecCyiK0z8yeQ/lA=="],
+    "@rilaptra/tui": ["@rilaptra/tui@1.0.1", "", {}, "sha512-lQkENvIUWNxJT7w0cDepJGiF0piKoRCZbgMJt/HiOVQx7ZQrhaCiDqwy+rwnklkqMosf4k7KqkBB0p0ZwvbM4w=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
