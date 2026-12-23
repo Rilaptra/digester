@@ -25,7 +25,7 @@ export class AppController {
         : `node ${process.versions.node}`;
       generateLog(
         { type: "info", raw: true },
-        chalk.bold(`digester v${SYSTEM.VERSION}`) +
+        chalk.bold(`rdigest v${SYSTEM.VERSION}`) +
           chalk.dim(` (${runtimeLabel})`),
       );
       return;
@@ -55,7 +55,7 @@ export class AppController {
         generateLog(
           { type: "error" },
           chalk.red(
-            `Unknown command or path: "${commandName}". Run 'digest help' for the command list.`,
+            `Unknown command or path: "${commandName}". Run 'rdigest help' for the command list.`,
           ),
         );
         process.exit(1);

@@ -17,20 +17,20 @@ export class HelpCommand extends BaseCommand {
 
     this.log(
       chalk.cyan(`
-  ____  ____  ____  __  __  ____  ____  ____  ____ 
- (  _ \\(  _ \\(  _ \\(  \\/  )(  _ \\(_  _)(  __)(  _ \\
-  ) __/ )   / )(_) ))    (  ) __/  )(   ) _)  )   /
- (__)  (__\\_)(____/(_/\\/\\_)(__)   (__) (____)(__\\_) v${SYSTEM.VERSION}
+  ____  ____  __  ___  ____  ____  ____ 
+ (  _ \\(  _ \\(  )/ __)(  __)/ ___)(_  _)
+  )   / )(_) ))(( (_ \\ ) _) \\___ \\  )(  
+ (__\\_)(____/(__)\\___/(____)(____/ (__) v${SYSTEM.VERSION}
     `),
     );
 
     this.createBox(
       chalk.white(
-        `🚀 The Ultimate Codebase Digester + AI Ops\nMade by ${chalk.bold(
+        `Codebase Context Generator (Rilaptra Dev Suite)\nMade by ${chalk.bold(
           "Rilaptra",
         )}`,
       ),
-      "Digester CLI",
+      "rdigest CLI",
     );
 
     const table = new Table({
@@ -60,7 +60,7 @@ export class HelpCommand extends BaseCommand {
 
     this.log(table.toString());
     this.dim(
-      "Run 'digest <command>', 'digest <path>' to scan a folder, or 'digest --version'.",
+      "Run 'rdigest <command>', 'rdigest <path>' to scan a folder, or 'rdigest --version' (alias: 'digest').",
     );
   }
 }

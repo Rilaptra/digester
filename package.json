@@ -4,13 +4,13 @@
   "engines": {
     "bun": ">=1.2.0"
   },
-  "description": "High-performance codebase context generator and AI operations toolkit optimized for Bun",
+  "description": "High-performance codebase context generator for AI workflows (Rilaptra Dev Suite)",
   "module": "dist/index.js",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
-    "digest": "bin/digest.mjs",
-    "prompter": "bin/digest.mjs"
+    "rdigest": "bin/digest.mjs",
+    "digest": "bin/digest.mjs"
   },
   "files": [
     "bin",
@@ -56,7 +56,7 @@
     "codegen": "bun run scripts/generate-registry.ts",
     "build": "bun run codegen && bun build ./src/index.ts --outfile ./dist/index.js --target bun && bun build ./src/index.ts --outfile ./dist/index.node.js --target node && bun build ./src/core/index.ts --outfile ./dist/core/index.js --target browser && bun build ./src/browser/index.ts --outfile ./dist/browser/index.js --target browser && bun build ./src/browser/iife.ts --outfile ./dist/browser/digester.iife.js --target browser --format iife",
     "b": "bun run build",
-    "compile": "bun run codegen && bun build --compile --bytecode ./src/index.ts --outfile dist/digest.exe",
+    "compile": "bun run codegen && bun build --compile --bytecode ./src/index.ts --outfile dist/rdigest.exe",
     "dev": "bun run codegen && bun src/index.ts",
     "start": "bun dist/index.js",
     "typecheck": "bun check --no-script",

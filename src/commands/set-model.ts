@@ -11,7 +11,7 @@ export class SetModelCommand extends BaseCommand {
   public async execute(_args: string[]): Promise<void> {
     const auth = await ConfigManager.getAuth();
     if (!auth.apiKey) {
-      this.error("Please set API Key first using 'digest set-key'");
+      this.error("Please set API Key first using 'rdigest set-key'");
       process.exit(1);
     }
 

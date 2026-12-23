@@ -2,8 +2,7 @@ export interface AppConfig {
   ignoredPatterns: Set<string>;
   ignoredExts: Set<string>;
   maxFileSize: number;
-  forceInclude: Set<string>; // ← BARU
-  prePushScripts?: string[];
+  forceInclude: Set<string>;
 }
 
 export interface ScanStats {
@@ -12,7 +11,7 @@ export interface ScanStats {
   skippedCount: number;
   skippedSize: number;
   totalSize: number;
-  forceIncludedCount?: number; // ← BARU
+  forceIncludedCount?: number;
   extStats: Record<string, { count: number; size: number }>;
   duration: number;
 }
@@ -20,18 +19,6 @@ export interface ScanStats {
 export interface AuthConfig {
   apiKey?: string;
   model?: string;
-}
-
-export interface SecretCheckResult {
-  isSafe: boolean;
-  message: string;
-}
-
-export interface AICommitResponse {
-  commitMessage: string;
-  changelog: string;
-  bump: "major" | "minor" | "patch" | "none";
-  checkResult?: SecretCheckResult;
 }
 
 // ─── AI COPILOT TYPES ───

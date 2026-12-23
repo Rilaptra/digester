@@ -73,7 +73,7 @@ export class ScanCommand extends BaseCommand {
 
   /**
    * 🤖 AI COPILOT FLOW v2: AI + manual pick → digest LANGSUNG.
-   * prompter.config.json nggak disentuh sama sekali.
+   * rdigest.config.json nggak disentuh sama sekali.
    */
   private async runCopilotFlow(): Promise<void> {
     this.createBox("🤖 AI COPILOT DIGESTER", "Direct File Selection");
@@ -83,7 +83,7 @@ export class ScanCommand extends BaseCommand {
     const auth = await ConfigManager.getAuth();
 
     if (!auth.apiKey) {
-      this.error("❌ API Key missing. Run 'digest set-key <KEY>' first.");
+      this.error("❌ API Key missing. Run 'rdigest set-key <KEY>' first.");
       process.exit(1);
     }
 
@@ -92,7 +92,7 @@ export class ScanCommand extends BaseCommand {
       chalk.cyan("🌳 Tree for AI (Ignore Mode):"),
       [
         "Default (Follow .gitignore)",
-        "Config Only (prompter.config.json)",
+        "Config Only (rdigest.config.json)",
         "Both (Gitignore + Config)",
         "None (Scan Everything)",
       ],

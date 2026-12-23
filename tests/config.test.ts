@@ -1,21 +1,27 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigManager } from "../src/managers/ConfigManager.js";
 
-let root: string;
+const tempDirs: string[] = [];
 
-beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "digester-config-"));
-});
+async function makeTempDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "digester-config-"));
+  tempDirs.push(dir);
+  return dir;
+}
 
-afterAll(async () => {
-  await rm(root, { recursive: true, force: true });
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
 });
 
 describe("ConfigManager.load", () => {
   test("gitignore: negation & glob patterns are handled sanely", async () => {
+    const root = await makeTempDir();
     await writeFile(
       join(root, ".gitignore"),
       [
@@ -42,9 +48,10 @@ describe("ConfigManager.load", () => {
     expect(pats.has("*.log")).toBe(false);
   });
 
-  test("prompter.config.json overrides defaults", async () => {
+  test("rdigest.config.json overrides defaults", async () => {
+    const root = await makeTempDir();
     await writeFile(
-      join(root, "prompter.config.json"),
+      join(root, "rdigest.config.json"),
       JSON.stringify({ maxFileSize: 123, ignoredPatterns: ["custom-dir"] }),
     );
 
@@ -53,8 +60,38 @@ describe("ConfigManager.load", () => {
     expect(cfg.ignoredPatterns.has("custom-dir")).toBe(true);
   });
 
+  test("prompter.config.json works as legacy fallback", async () => {
+    const root = await makeTempDir();
+    await writeFile(
+      join(root, "prompter.config.json"),
+      JSON.stringify({ maxFileSize: 222, ignoredPatterns: ["legacy-dir"] }),
+    );
+
+    const cfg = await ConfigManager.load(root);
+    expect(cfg.maxFileSize).toBe(222);
+    expect(cfg.ignoredPatterns.has("legacy-dir")).toBe(true);
+  });
+
+  test("rdigest.config.json takes precedence over prompter.config.json", async () => {
+    const root = await makeTempDir();
+    await writeFile(
+      join(root, "prompter.config.json"),
+      JSON.stringify({ maxFileSize: 222, ignoredPatterns: ["legacy-dir"] }),
+    );
+    await writeFile(
+      join(root, "rdigest.config.json"),
+      JSON.stringify({ maxFileSize: 333, ignoredPatterns: ["primary-dir"] }),
+    );
+
+    const cfg = await ConfigManager.load(root);
+    expect(cfg.maxFileSize).toBe(333);
+    expect(cfg.ignoredPatterns.has("primary-dir")).toBe(true);
+    expect(cfg.ignoredPatterns.has("legacy-dir")).toBe(false);
+  });
+
   test("corrupt JSON falls back to defaults", async () => {
-    await writeFile(join(root, "prompter.config.json"), "{not json,,,");
+    const root = await makeTempDir();
+    await writeFile(join(root, "rdigest.config.json"), "{not json,,,");
 
     const cfg = await ConfigManager.load(root);
     expect(cfg.maxFileSize).toBe(500); // DEFAULT_CONFIG.maxFileSize

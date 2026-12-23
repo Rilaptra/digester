@@ -24,6 +24,7 @@
     "package-lock.json",
     "pnpm-lock.yaml",
     "prompter.config.json",
+    "rdigest.config.json",
     "target",
     "vendor",
     "yarn.lock"
@@ -66,6 +67,5 @@
     ".zip"
   ],
   "maxFileSize": 500,
-  "forceInclude": [],
-  "prePushScripts": []
+  "forceInclude": []
 }

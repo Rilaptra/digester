@@ -119,8 +119,11 @@ export class Scanner {
           config.ignoredPatterns = new Set(patterns);
         }
       } else if (mode === "config") {
-        const cfgPath = join(rootDir, "prompter.config.json");
-        const cfgFile = Bun.file(cfgPath);
+        const primaryPath = join(rootDir, "rdigest.config.json");
+        const legacyPath = join(rootDir, "prompter.config.json");
+        const cfgFile = (await Bun.file(primaryPath).exists())
+          ? Bun.file(primaryPath)
+          : Bun.file(legacyPath);
         if (await cfgFile.exists()) {
           const raw = await cfgFile.json();
           if (raw.ignoredPatterns)
@@ -288,7 +291,6 @@ export class Scanner {
       ignoredExts: config.ignoredExts || new Set(),
       maxFileSize: config.maxFileSize || 500,
       forceInclude: config.forceInclude || new Set(),
-      prePushScripts: config.prePushScripts || [],
     };
   }
 

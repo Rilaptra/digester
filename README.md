@@ -1,28 +1,28 @@
-# digester
+# rdigest (`@rilaptra/digester`)
 
 ![Version](https://img.shields.io/badge/Version-17.18.0--ai-blue?style=for-the-badge)
 
-> AI-powered CLI toolkit for automated commits, code scanning, dependency tracing, and developer workflow automation. Built with [Bun](https://bun.sh) ⚡
+> High-performance codebase context generator for AI workflows (**Rilaptra Dev Suite**). Built with [Bun](https://bun.sh) ⚡
 
 [![npm version](https://img.shields.io/npm/v/@rilaptra/digester.svg)](https://www.npmjs.com/package/@rilaptra/digester)
 [![license](https://img.shields.io/npm/l/@rilaptra/digester)](https://github.com/rilaptra/digester/blob/main/LICENSE)
+
+> **Rilaptra Dev Suite:** `rdigest` focuses purely on codebase context packing, dependency tracing, and local/browser digesting. For git auto-commit, secret scanning, changelog generation, SemVer tagging, and releases, use **`rship`**. For atomic patching and surgical MCP exploration, use **`rpatch`**.
 
 ---
 
 ## ✨ Features
 
-| Category                  | Capabilities                                                                                        |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| 🤖 **AI Auto-Commit**     | Conventional commit messages, changelogs, version bumps, tags & push — all powered by Google Gemini |
-| 🛡️ **Secret Scanner**     | Detect potential secret leaks in staged changes _before_ they reach the remote                      |
-| 📂 **Code Scanner**       | Digest & analyze codebases with token estimation, file statistics & extension distribution          |
-| 🔗 **Dependency Tracer**  | Resolve and visualize file import/require dependency graphs                                         |
-| 🌳 **Project Tree**       | Beautiful file tree with smart folder icons, colors, and folder summaries                           |
-| 🔄 **Auto-Build Watcher** | File watcher with native OS audio/visual feedback for instant rebuilds                              |
-| 🎨 **ANSI Art Generator** | Create gradient ANSI text art from strings or files with custom colors                              |
-| 🖥️ **Interactive TUI**    | Select, MultiSelect, Confirm, AutoComplete, TreeSelect, Editor, SpinNumber, TextPrompt              |
-| 📦 **Cross-Platform**     | Pre-compiled binaries for Windows, Linux, and macOS (ARM + Intel)                                   |
-| 🚀 **CI/CD**              | Automated GitHub Releases & NPM publishing on tag push                                              |
+| Category                 | Capabilities                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| 📂 **Code Scanner**      | Digest & analyze codebases with token estimation, file statistics & extension distribution    |
+| 🤖 **AI Copilot Select** | Optional Gemini-powered file selection for targeted digests without modifying config          |
+| 🔗 **Dependency Tracer** | Resolve and visualize JS/TS file import/require dependency graphs (root-contained)            |
+| 🌳 **Project Tree**      | Clean file tree with smart folder icons, colors, and folder summaries                         |
+| 🛡️ **Sensitive Guard**   | Automatically blocks `.env*`, keys, certificates, and credential files from entering digests  |
+| 🌐 **Universal Core**    | Zero-dependency Web-standard engine (`@rilaptra/digester/core`) for Bun, Node, Deno & Browser |
+| 🌉 **Local Bridge**      | Local `127.0.0.1` HTTP bridge (`rdigest serve`) with one-time Bearer token auth               |
+| 📦 **Cross-Platform**    | Pre-compiled binaries for Windows, Linux, and macOS (ARM + Intel)                             |
 
 ---
 
@@ -50,7 +50,7 @@ Download the latest binary for your platform from [Releases](https://github.com/
 ```bash
 # Linux/macOS — make executable and move to PATH
 chmod +x digester-linux-x64
-sudo mv digester-linux-x64 /usr/local/bin/digest
+sudo mv digester-linux-x64 /usr/local/bin/rdigest
 ```
 
 ---
@@ -58,26 +58,24 @@ sudo mv digester-linux-x64 /usr/local/bin/digest
 ## 🚀 Quick Start
 
 ```bash
-# 1. Set your Google Gemini API key
-digest set-key
+# 1. Scan & digest the current project
+rdigest scan
 
-# 2. Choose your AI model
-digest set-model
+# 2. Visualize project structure
+rdigest tree
 
-# 3. AI auto-commit (message + changelog + version bump + tag + push)
-digest commit
+# 3. Trace JS/TS dependency graph from an entry point
+rdigest trace src/index.ts
 
-# 4. Scan your project
-digest scan
+# 4. Generate or edit rdigest.config.json interactively
+rdigest config
 
-# 5. Visualize project structure
-digest tree
-
-# 6. Watch and auto-rebuild
-digest autobuild
+# 5. (Optional) Configure Gemini API key & model for AI Copilot selection
+rdigest set-key
+rdigest set-model
 ```
 
-> **Note:** The CLI can be invoked as `digest` or `prompter` (backward-compatible alias).
+> **CLI Alias:** The primary command is `rdigest`, with `digest` kept as a backward-compatible alias.
 
 ---
 
@@ -127,101 +125,54 @@ const markdown = await DigestBuilder.toString({
 });
 ```
 
-### Local Bridge (`digest serve`)
+### Local Bridge (`rdigest serve`)
 
 Expose local scanning/digesting to a browser UI or DevTools over `127.0.0.1` with one-time Bearer token auth:
 
 ```bash
-digest serve --port 4789 --origin http://localhost:3000
+rdigest serve --port 4789 --origin http://localhost:3000
 ```
 
 ---
 
 ## 🎮 Commands Reference
 
-<!-- Table ini auto-update oleh `digest commit self` (GitManager.updateReadmeCommands) -->
+| Command     | Alias                         | Description                                              |
+| ----------- | ----------------------------- | -------------------------------------------------------- |
+| `config`    | `init`                        | Generate or interactively edit `rdigest.config.json`     |
+| `help`      | `h`, `-h`, `--help`           | Show help                                                |
+| `scan`      | `.`, `run`                    | Scan and digest codebase (AI Copilot: direct file pick)  |
+| `serve`     | —                             | Run local `127.0.0.1` HTTP bridge for browser/UI clients |
+| `set`       | `config-set`, `settings`, `s` | Manage global settings (model, API key, etc.)            |
+| `set-key`   | `auth`                        | Set Google Gemini API key                                |
+| `set-model` | `model`                       | Set AI model                                             |
+| `setup`     | —                             | Install `rdigest` shim to system PATH (Windows only)     |
+| `trace`     | `deps`, `graph`               | Trace and visualize JS/TS file dependency graph          |
+| `tree`      | `t`                           | Display project structure with smart icons & colors      |
+| `update`    | `upgrade`, `self-update`      | Self-update via Git                                      |
 
-| Command        | Alias                                              | Description                                               |
-| -------------- | -------------------------------------------------- | --------------------------------------------------------- |
-| `ansi`         | `art`, `gradient`                                  | Generate raw ANSI gradient art files from text or files   |
-| `autobuild`    | `dev`, `watch`, `live`                             | Watch files & rebuild with audio/visual feedback          |
-| `check`        | `ck`                                               | Scan staged changes for secret leaks                      |
-| `commit`       | `ci`                                               | AI auto-commit with changelog, version bump & tag         |
-| `config`       | `init`                                             | Generate or interactively edit configuration file         |
-| `demo`         | `test-notify`, `tui`                               | Stress test for advanced OS native notifications          |
-| `gen`          | `create`, `scaffold`, `new`                        | Scaffold new commands & managers                          |
-| `git`          | `clone`, `remote`                                  | Clone, scan & digest remote Git repositories              |
-| `hard-restart` | `restart`, `res`, `hr`, `r`, `rebuild`, `rb`, `f5` | Force complete rebuild & restart                          |
-| `help`         | `h`, `-h`, `--help`                                | Show help                                                 |
-| `open`         | `o`                                                | Open project in VS Code, Explorer, or system editor       |
-| `scan`         | `.`, `run`                                         | Scan and digest codebase (AI Copilot: direct file select) |
-| `set`          | `config-set`, `settings`, `s`                      | Manage global settings (model, API key, etc.)             |
-| `set-key`      | `auth`                                             | Set Google Gemini API key                                 |
-| `set-model`    | `model`                                            | Set AI model                                              |
-| `setup`        | —                                                  | Install `digest` shim to system PATH (Windows only)       |
-| `source`       | `srccode`, `self`                                  | Scan digester's own source code                           |
-| `trace`        | `deps`, `graph`                                    | Trace and visualize file dependency graph                 |
-| `tree`         | `t`                                                | Display project structure with smart icons & colors       |
-| `update`       | `upgrade`, `self-update`                           | Self-update digester via Git                              |
+> Commands overlapping with `rship` (`commit`, `check`, `git`, `prePushScripts`) and unrelated utilities (`ansi`, `autobuild`, `gen`, `hard-restart`, `open`, `src`, `test`) were removed to keep `rdigest` focused.
 
 ---
 
 ## ⚙️ Configuration
 
-Digester stores global auth configuration in `bin/auth.config.json` (API key & model) and per-project settings in `prompter.config.json`.
+`rdigest` stores global AI auth configuration in `bin/auth.config.json` (API key & model) and per-project settings in **`rdigest.config.json`** (automatically falling back to legacy `prompter.config.json` when present).
 
 ```bash
-# Interactive config editor (with autocomplete support)
-digest config
+# Interactive config editor (writes rdigest.config.json)
+rdigest config
 
-# Quick setup
-digest set-key            # Interactive prompt for Gemini API key
-digest set-model          # Choose your preferred AI model
-digest set                # Centralized settings menu
+# Generate default config directly
+rdigest config --default
+
+# Quick AI setup (optional)
+rdigest set-key            # Interactive prompt for Gemini API key
+rdigest set-model          # Choose your preferred AI model
+rdigest set                # Centralized settings menu
 ```
 
 **Default AI Model:** `gemini-flash-latest`
-
----
-
-## 🏗️ Architecture
-
-```
-src/
-├── commands/          # 20 CLI commands (auto-registered via codegen)
-│   └── index.ts       # ⚠️ Auto-generated registry — do not edit manually
-├── core/
-│   ├── AppController  # Application lifecycle controller
-│   ├── BaseCommand    # Base class with prompt utilities, spinners, TUI helpers
-│   ├── CommandLoader  # Static command loading from generated registry
-│   ├── Scanner        # File scanning engine with ignore/force-include + sensitive-file guard
-│   └── DependencyTracer # Import/require graph resolver (root-contained)
-├── managers/
-│   ├── AIManager      # Google Gemini API integration (header auth, timeouts, JSON validation)
-│   ├── ConfigManager  # Configuration read/write with persistence
-│   ├── GitManager     # Git operations (diff, init, remote, tag, push)
-│   └── SystemManager  # System health checks & metadata caching
-├── constants/         # Default configurations
-├── types/             # TypeScript type definitions
-└── utils/
-    ├── logger         # Zero-allocation centralized logger
-    ├── digest         # Shared digest writer (adaptive fences, binary guard, stats tables)
-    ├── filesystem     # File system utilities
-    ├── formatting     # Token estimation & ANSI-aware text formatting
-    ├── hashing        # Native Bun rapidhash/crc32 helpers
-    ├── table          # Zero-dependency CLI table renderer
-    └── explorer       # File explorer (TreeSelect-based)
-```
-
-> 🎨 Interactive TUI components (Select, MultiSelect, Confirm, AutoComplete, TreeSelect, Editor, SpinNumber, TextPrompt, CommandPalette, ProgressBar, Notification) live in the companion package [@rilaptra/tui](https://github.com/Rilaptra/tui).
-
-### Design Principles
-
-- **Static Registry** — Commands are registered via `bun run codegen` (not dynamic FS scan), ensuring bundle compatibility
-- **Zero-Allocation Logger** — Centralized `generateLog()` replaces all `console.*` calls for performance
-- **Native Feedback** — Audio/visual build feedback using OS-native commands (no external deps)
-- **Force-Include Logic** — Scanner's `forceInclude` bypasses ignore patterns for specific files/folders
-- **Sensitive-File Guard** — `.env*`, keys, and credential files never enter digests unless explicitly force-included
 
 ---
 
@@ -237,11 +188,6 @@ bun run codegen
 # Build
 bun run build
 
-# Development mode (watch + auto-rebuild with sound feedback)
-bun run dev
-# or
-digest autobuild
-
 # Typecheck, format & tests (Bun native)
 bun run typecheck     # bun check --no-script
 bun run fmt:check     # bun fmt --check (read-only)
@@ -249,33 +195,6 @@ bun run fmt           # bun fmt (autofix)
 bun test              # bun test suite
 bun run check         # all of the above
 ```
-
-### Adding a New Command
-
-```bash
-# Scaffold a new command
-digest gen
-
-# Then regenerate the registry
-bun run codegen
-```
-
----
-
-## 🚀 Release
-
-Pushing a version tag triggers the full CI/CD pipeline:
-
-```bash
-git tag v17.8.0-ai
-git push origin v17.8.0-ai
-```
-
-The workflow (`.github/workflows/release.yml`) automatically:
-
-1. 🔨 Builds the package & publishes to **NPM**
-2. 🪟🐧🍎 Cross-compiles binaries for all platforms
-3. 🎉 Creates a **GitHub Release** with attached binaries & auto-generated release notes
 
 ---
 

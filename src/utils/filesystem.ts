@@ -60,7 +60,7 @@ export function resolvePath(input: string): string | null {
 
 /**
  * Detects the real root directory of a project by climbing up looking for
- * .git, package.json, or prompter.config.json.
+ * .git, package.json, rdigest.config.json, or prompter.config.json.
  */
 export async function findProjectRoot(startPath: string): Promise<string> {
   let current = resolve(startPath);
@@ -80,6 +80,7 @@ export async function findProjectRoot(startPath: string): Promise<string> {
     if (
       (await Bun.file(join(checked, ".git", "config")).exists()) ||
       (await Bun.file(join(checked, "package.json")).exists()) ||
+      (await Bun.file(join(checked, "rdigest.config.json")).exists()) ||
       (await Bun.file(join(checked, "prompter.config.json")).exists())
     ) {
       return checked;

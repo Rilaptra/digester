@@ -11,17 +11,21 @@ export class ConfigCommand extends BaseCommand {
   public aliases = ["init"];
 
   public async execute(args: string[]): Promise<void> {
-    const cfgPath = join(process.cwd(), "prompter.config.json");
+    const primaryPath = join(process.cwd(), "rdigest.config.json");
+    const legacyPath = join(process.cwd(), "prompter.config.json");
 
     // Mode: generate default saja
     if (args.includes("--default") || args.includes("-d")) {
-      await this.writeConfig(cfgPath, DEFAULT_CONFIG);
-      this.success(`Config generated at: ${cfgPath}`);
+      await this.writeConfig(primaryPath, DEFAULT_CONFIG);
+      this.success(`Config generated at: ${primaryPath}`);
       return;
     }
 
-    // Mode: interaktif
-    const existing = await this.loadConfig(cfgPath);
+    // Mode: interaktif (load rdigest.config.json, fallback prompter.config.json)
+    const loadPath = (await Bun.file(primaryPath).exists())
+      ? primaryPath
+      : legacyPath;
+    const existing = await this.loadConfig(loadPath);
 
     this.createBox("⚙️  CONFIG EDITOR", "Interactive");
 
@@ -38,18 +42,12 @@ export class ConfigCommand extends BaseCommand {
     );
     existing.maxFileSize = Number(newSize) || 500;
 
-    // ─── 4. forceInclude ← BARU ───
+    // ─── 4. forceInclude ───
     existing.forceInclude = await this.editForceInclude(existing);
 
-    // ─── 5. prePushScripts ───
-    const editScripts = await this.promptYesNo("Edit prePushScripts?", false);
-    if (editScripts) {
-      existing.prePushScripts = await this.editPrePushScripts();
-    }
-
     // ─── Write ───
-    await this.writeConfig(cfgPath, existing);
-    this.success(`\n✅ Config saved: ${cfgPath}`);
+    await this.writeConfig(primaryPath, existing);
+    this.success(`\n✅ Config saved: ${primaryPath}`);
   }
 
   // ─── HELPERS ───
@@ -60,7 +58,6 @@ export class ConfigCommand extends BaseCommand {
       ignoredExts: new Set(DEFAULT_CONFIG.ignoredExts),
       maxFileSize: DEFAULT_CONFIG.maxFileSize,
       forceInclude: new Set(DEFAULT_CONFIG.forceInclude),
-      prePushScripts: [...(DEFAULT_CONFIG.prePushScripts || [])],
     });
 
     if (!(await Bun.file(cfgPath).exists())) {
@@ -71,14 +68,13 @@ export class ConfigCommand extends BaseCommand {
       const raw = await Bun.file(cfgPath).json();
       const config = getDefault();
 
-      // 🔥 OVERRIDE: Di Editor, kita baca apa adanya dari JSON.
+      // OVERRIDE: Di Editor, kita baca apa adanya dari JSON.
       // Kalau user nge-set [] (array kosong), defaultnya bakal kehapus total.
       if (raw.ignoredPatterns)
         config.ignoredPatterns = new Set(raw.ignoredPatterns);
       if (raw.ignoredExts) config.ignoredExts = new Set(raw.ignoredExts);
       if (raw.maxFileSize) config.maxFileSize = raw.maxFileSize;
       if (raw.forceInclude) config.forceInclude = new Set(raw.forceInclude);
-      if (raw.prePushScripts) config.prePushScripts = raw.prePushScripts;
 
       return config;
     } catch {
@@ -88,7 +84,7 @@ export class ConfigCommand extends BaseCommand {
 
   private async writeConfig(cfgPath: string, config: AppConfig): Promise<void> {
     const serializable = {
-      // 🔥 Sort abjad sebelum write
+      // Sort abjad sebelum write
       ignoredPatterns: Array.from(config.ignoredPatterns).sort((a, b) =>
         a.localeCompare(b),
       ),
@@ -97,9 +93,6 @@ export class ConfigCommand extends BaseCommand {
       ),
       maxFileSize: config.maxFileSize,
       forceInclude: Array.from(config.forceInclude).sort((a, b) =>
-        a.localeCompare(b),
-      ),
-      prePushScripts: (config.prePushScripts || []).sort((a, b) =>
         a.localeCompare(b),
       ),
     };
@@ -456,25 +449,5 @@ export class ConfigCommand extends BaseCommand {
     }
 
     return current;
-  }
-
-  private async editPrePushScripts(): Promise<string[]> {
-    const scripts: string[] = [];
-
-    // Get available scripts from package.json
-    try {
-      const pkg = await Bun.file(join(process.cwd(), "package.json")).json();
-      const availableScripts = Object.keys(pkg.scripts || {});
-
-      if (availableScripts.length > 0) {
-        const selected = await this.promptMultiSelect(
-          chalk.cyan("Select npm scripts to run before push:"),
-          availableScripts.map((s) => `[script] ${s}`),
-        );
-        scripts.push(...selected);
-      }
-    } catch {}
-
-    return scripts;
   }
 }

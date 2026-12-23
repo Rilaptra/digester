@@ -1,12 +1,10 @@
 import type { ScanStats } from "../types/index.js";
 
 export type {
-  AICommitResponse,
   AIDigestSuggestion,
   AppConfig,
   AuthConfig,
   ScanStats,
-  SecretCheckResult,
   TreeIgnoreMode,
 } from "../types/index.js";
 

@@ -126,7 +126,6 @@ export const ScannerCore = {
       ignoredExts: config.ignoredExts || new Set(),
       maxFileSize: config.maxFileSize || 500,
       forceInclude: config.forceInclude || new Set(),
-      prePushScripts: config.prePushScripts || [],
     };
   },
 
@@ -403,12 +402,15 @@ export const ScannerCore = {
         config.ignoredPatterns = new Set(parseGitignore(text));
       }
     } else if (mode === "config") {
-      if (await fs.exists("prompter.config.json")) {
+      const cfgName = (await fs.exists("rdigest.config.json"))
+        ? "rdigest.config.json"
+        : (await fs.exists("prompter.config.json"))
+          ? "prompter.config.json"
+          : null;
+      if (cfgName) {
         const text = fs.readText
-          ? await fs.readText("prompter.config.json")
-          : new TextDecoder().decode(
-              await fs.readBytes("prompter.config.json"),
-            );
+          ? await fs.readText(cfgName)
+          : new TextDecoder().decode(await fs.readBytes(cfgName));
         const raw = JSON.parse(text) as {
           ignoredPatterns?: string[];
           ignoredExts?: string[];

@@ -1,7 +1,8 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import chalk from "chalk";
 import { SYSTEM } from "../constants/defaults.js";
 import { BaseCommand } from "../core/BaseCommand.js";
-import { GitManager } from "../managers/GitManager.js";
 import { generateLog } from "../utils/logger.js";
 
 export class UpdateCommand extends BaseCommand {
@@ -14,7 +15,7 @@ export class UpdateCommand extends BaseCommand {
     this.createBox("🚀 DIGESTER SELF-UPDATE SYSTEM");
 
     // 1. Check if running from a Git Repo
-    if (!GitManager.isRepo(targetDir)) {
+    if (!existsSync(join(targetDir, ".git"))) {
       this.error("❌ Digester is not installed via Git. Cannot auto-update.");
       this.dim(
         "   Try cloning the repo directly: git clone https://github.com/Rilaptra/digester.git",

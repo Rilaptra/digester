@@ -2,13 +2,18 @@ import type { AppConfig } from "../types/index.js";
 import { DEFAULT_CONFIG } from "./defaults.js";
 import type { FileSystemAdapter } from "./types.js";
 
-export interface RawPrompterConfig {
+export const CONFIG_FILE_NAME = "rdigest.config.json";
+export const LEGACY_CONFIG_FILE_NAME = "prompter.config.json";
+
+export interface RawDigestConfig {
   ignoredPatterns?: string[];
   ignoredExts?: string[];
   maxFileSize?: number;
   forceInclude?: string[];
-  prePushScripts?: string[];
 }
+
+/** @deprecated Use `RawDigestConfig` instead. */
+export type RawPrompterConfig = RawDigestConfig;
 
 /** Parses `.gitignore` content into literal path/dir patterns supported by ScannerCore. */
 export function parseGitignore(text: string): string[] {
@@ -27,7 +32,7 @@ export function parseGitignore(text: string): string[] {
 
 /** Returns a fresh copy of DEFAULT_CONFIG merged with optional overrides and `.gitignore` patterns. */
 export function mergeConfig(
-  override?: RawPrompterConfig | null,
+  override?: RawDigestConfig | null,
   gitignorePatterns?: string[],
 ): AppConfig {
   const config: AppConfig = {
@@ -35,7 +40,6 @@ export function mergeConfig(
     ignoredExts: new Set(DEFAULT_CONFIG.ignoredExts),
     maxFileSize: DEFAULT_CONFIG.maxFileSize,
     forceInclude: new Set(DEFAULT_CONFIG.forceInclude),
-    prePushScripts: [...(DEFAULT_CONFIG.prePushScripts || [])],
   };
 
   if (override) {
@@ -51,9 +55,6 @@ export function mergeConfig(
     if (override.forceInclude) {
       config.forceInclude = new Set(override.forceInclude);
     }
-    if (override.prePushScripts) {
-      config.prePushScripts = [...override.prePushScripts];
-    }
   }
 
   if (gitignorePatterns) {
@@ -65,17 +66,22 @@ export function mergeConfig(
   return config;
 }
 
-/** Loads `prompter.config.json` + `.gitignore` via any `FileSystemAdapter`. */
+/** Loads `rdigest.config.json` (fallback: `prompter.config.json`) + `.gitignore` via any `FileSystemAdapter`. */
 export async function loadConfigFromFS(
   fs: FileSystemAdapter,
 ): Promise<AppConfig> {
-  let override: RawPrompterConfig | null = null;
+  let override: RawDigestConfig | null = null;
   try {
-    if (await fs.exists("prompter.config.json")) {
+    const cfgName = (await fs.exists(CONFIG_FILE_NAME))
+      ? CONFIG_FILE_NAME
+      : (await fs.exists(LEGACY_CONFIG_FILE_NAME))
+        ? LEGACY_CONFIG_FILE_NAME
+        : null;
+    if (cfgName) {
       const text = fs.readText
-        ? await fs.readText("prompter.config.json")
-        : new TextDecoder().decode(await fs.readBytes("prompter.config.json"));
-      override = JSON.parse(text) as RawPrompterConfig;
+        ? await fs.readText(cfgName)
+        : new TextDecoder().decode(await fs.readBytes(cfgName));
+      override = JSON.parse(text) as RawDigestConfig;
     }
   } catch {
     override = null;

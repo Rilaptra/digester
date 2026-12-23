@@ -262,7 +262,7 @@ export class SystemManager {
             chalk.green.bold(cli.latest) +
             "\n" +
             chalk.cyan("Run: ") +
-            chalk.white.bold("digest update") +
+            chalk.white.bold("rdigest update") +
             chalk.cyan(" or ") +
             chalk.white.bold("bun i -g @rilaptra/digester"),
           {

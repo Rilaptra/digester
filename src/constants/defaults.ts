@@ -58,6 +58,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     "jspm_packages",
     "vendor",
     ".contentlayer",
+    "rdigest.config.json",
     "prompter.config.json",
     "auth.config.json",
   ]),
@@ -99,6 +100,5 @@ export const DEFAULT_CONFIG: AppConfig = {
     ".tsbuildinfo",
   ]),
   maxFileSize: 500,
-  forceInclude: new Set(), // ← BARU
-  prePushScripts: [],
+  forceInclude: new Set(),
 };

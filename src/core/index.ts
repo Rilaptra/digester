@@ -16,6 +16,7 @@ export {
   loadConfigFromFS,
   mergeConfig,
   parseGitignore,
+  type RawDigestConfig,
   type RawPrompterConfig,
 } from "./gitignore.js";
 export {
@@ -27,7 +28,6 @@ export {
 } from "./path.js";
 export { ScannerCore } from "./ScannerCore.js";
 export type {
-  AICommitResponse,
   AIDigestSuggestion,
   AppConfig,
   AuthConfig,
@@ -36,6 +36,5 @@ export type {
   FileSystemAdapter,
   FSEntry,
   ScanStats,
-  SecretCheckResult,
   TreeIgnoreMode,
 } from "./types.js";

@@ -7,11 +7,11 @@ import { generateLog } from "../utils/logger.js";
 
 export class SetupCommand extends BaseCommand {
   public name = "setup";
-  public description = "Install 'digest' command to system (Windows only)";
+  public description = "Install 'rdigest' command to system (Windows only)";
   public aliases = [];
 
   public async execute(_args: string[]): Promise<void> {
-    this.createBox("DIGESTER SETUP WIZARD");
+    this.createBox("RDIGEST SETUP WIZARD");
 
     if (process.platform !== "win32") {
       this.warn("Automatic setup is optimized for Windows.");
@@ -27,8 +27,8 @@ export class SetupCommand extends BaseCommand {
         await fs.mkdir(SYSTEM.BIN_DIR, { recursive: true });
       }
 
-      const batPath = join(SYSTEM.BIN_DIR, "digest.bat");
-      const ps1Path = join(SYSTEM.BIN_DIR, "digest.ps1");
+      const batPath = join(SYSTEM.BIN_DIR, "rdigest.bat");
+      const ps1Path = join(SYSTEM.BIN_DIR, "rdigest.ps1");
       const distFile = join(SYSTEM.ROOT_DIR, "dist", "index.js");
 
       // Ensure dist exists (since it's gitignored now)
@@ -53,7 +53,7 @@ export class SetupCommand extends BaseCommand {
       await Bun.write(ps1Path, ps1Content);
 
       spinner.succeed(
-        `Created shims: ${chalk.green("bin/digest.bat")} & ${chalk.green("bin/digest.ps1")}`,
+        `Created shims: ${chalk.green("bin/rdigest.bat")} & ${chalk.green("bin/rdigest.ps1")}`,
       );
 
       spinner.start("Updating System PATH...");
